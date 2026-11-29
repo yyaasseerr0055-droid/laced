@@ -1,39 +1,17 @@
-# Laced Delivery Manager
+# Delivery OS
 
-Order and courier management app for Laced (Egypt). Arabic and English, mobile-first for couriers.
+Order and courier management. Arabic (default) and English, mobile-first, installable as an app (PWA).
 
-## Status
+- **Admin**: dashboard, orders, couriers, alerts, areas, Quick Add Order (paste text or screenshots, AI reads it, you confirm).
+- **Couriers**: personal link + 4-digit PIN, no accounts.
+- **Stack**: Next.js, Supabase (database, auth, private image storage), Cloudflare Workers (+ Workers AI for Quick Add).
 
-- Stage 1 (requirements): done
-- Stage 2 (database): done, see `supabase/migrations/`
-- Stage 3 (admin): done. Dashboard, orders (search, filters, add/edit, assign, history), couriers (link + PIN), alerts, areas
-- Stage 4 (courier app): done. PIN login, Today / Postponed / Done, call + WhatsApp, all statuses, location notes
-- Stage 6 (notifications): in-app alerts done (checked every 15 s); phone push not built yet
-- Hosting: Cloudflare Workers free plan (`npm run cf:deploy`); deploys automatically from `main`
+## Settings (Cloudflare)
+`SUPABASE_URL`, `ADMIN_EMAIL` (plain), `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY` (secrets).
+Workers AI needs no key: it is the `AI` binding in `wrangler.jsonc`.
 
 ## Database
+Migrations in `supabase/migrations` (001–005). 005 adds product description/variation/image, second phone, delivery instructions and the private `order-images` bucket.
 
-Tables: `areas`, `couriers`, `reasons`, `orders`, `order_items`, `order_history`, `alerts`.
-
-Rules built into the database:
-
-- Order history cannot be edited or deleted.
-- Orders cannot be deleted once they exist.
-- Statuses change only through `change_order_status` / `assign_order`, which record who and when.
-- Returned and Failed orders require a reason.
-- Postponed orders require a new date and keep the same order ID.
-- A courier can only change orders assigned to them.
-- Nobody can read the tables directly with public keys; only the app's own server can.
-
-## App
-
-Next.js (App Router) + TypeScript + Tailwind + Supabase. Arabic-first with full RTL; English switch on every screen.
-
-Settings (set in the hosting site settings, never in code; see `.env.example`):
-
-- `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `ADMIN_EMAIL`
-- `SUPABASE_SERVICE_ROLE_KEY` (secret, server only)
-
-Run locally: `npm install`, then `npm run dev`.
-
-Courier links look like `/c/<token>`; each courier gets a 4-digit PIN (5 wrong tries lock the link for 15 minutes).
+## Deploy
+Push to `main`; Cloudflare Workers Builds runs `npm run cf:build` then `npx wrangler deploy`.
