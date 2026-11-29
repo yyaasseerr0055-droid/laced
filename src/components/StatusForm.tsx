@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import ConfirmButton from "./ConfirmButton";
 
 type Reason = { id: string; kind: string; label: string };
 
@@ -10,7 +11,7 @@ export default function StatusForm({
   action: (fd: FormData) => void | Promise<void>;
   statuses: { value: string; label: string }[];
   reasons: Reason[];
-  labels: { newStatus: string; reason: string; chooseReason: string; newDate: string; note: string; update: string };
+  labels: { newStatus: string; reason: string; chooseReason: string; newDate: string; note: string; update: string; confirmTitle: string; confirmBody: string; confirm: string; cancel: string };
 }) {
   const [status, setStatus] = useState(statuses[0]?.value ?? "");
   const needsReason = status === "returned" || status === "failed";
@@ -39,9 +40,11 @@ export default function StatusForm({
       )}
       <label className="block">
         <span className="label">{labels.note}</span>
-        <input name="note" className="input" />
+        <input name="note" className="input" dir="auto" />
       </label>
-      <button type="submit" className="btn btn-ink">{labels.update}</button>
+      <ConfirmButton className="btn btn-primary" title={labels.confirmTitle} message={labels.confirmBody} confirmLabel={labels.confirm} cancelLabel={labels.cancel}>
+        {labels.update}
+      </ConfirmButton>
     </form>
   );
 }

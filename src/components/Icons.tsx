@@ -14,3 +14,17 @@ export const IconCheck = ({ className }: P) => (<svg {...base} className={classN
 export const IconBack = ({ className }: P) => (<svg {...base} className={`${className ?? ""} rtl:rotate-180`}><path d="M15 5 8 12l7 7" /></svg>);
 export const IconLock = ({ className }: P) => (<svg {...base} className={className}><rect x="5" y="10.5" width="14" height="10" rx="2.5" /><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" /></svg>);
 export const IconMap = ({ className }: P) => (<svg {...base} className={className}><path d="M9 4 3.5 6v14L9 18l6 2 5.5-2V4L15 6z" /><path d="M9 4v14M15 6v14" /></svg>);
+export const IconSpark = ({ className }: P) => (<svg {...base} className={className}><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" /><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z" /></svg>);
+export const IconImage = ({ className }: P) => (<svg {...base} className={className}><rect x="3.5" y="4.5" width="17" height="15" rx="3" /><circle cx="9" cy="10" r="1.7" /><path d="m4 17 5-4.5 4 3.5 3-2.5 4 3.5" /></svg>);
+export const IconX = ({ className }: P) => (<svg {...base} className={className}><path d="M6 6l12 12M18 6 6 18" /></svg>);
+export const IconClock = ({ className }: P) => (<svg {...base} className={className}><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>);
+export const IconWarn = ({ className }: P) => (<svg {...base} className={className}><path d="M12 4 2.8 19.5h18.4z" /><path d="M12 10v4.5M12 17.2v.1" /></svg>);
+export const IconUser = ({ className }: P) => (<svg {...base} className={className}><circle cx="12" cy="8.5" r="3.7" /><path d="M4.5 20c.9-3.6 3.8-5.5 7.5-5.5s6.6 1.9 7.5 5.5" /></svg>);
+export const IconShare = ({ className }: P) => (<svg {...base} className={className}><path d="M12 15V4M8 7.5 12 3.5l4 4" /><path d="M6 11H5a1.5 1.5 0 0 0-1.5 1.5v6A1.5 1.5 0 0 0 5 20h14a1.5 1.5 0 0 0 1.5-1.5v-6A1.5 1.5 0 0 0 19 11h-1" /></svg>);
+export const IconChevron = ({ className }: P) => (<svg {...base} className={`${className ?? ""} rtl:rotate-180`}><path d="m9 5 7 7-7 7" /></svg>);
+export const IconTruck = ({ className }: P) => (<svg {...base} className={className}><path d="M3 6.5h11v9H3zM14 10h4l3 3v2.5h-7" /><circle cx="7.5" cy="17.5" r="1.8" /><circle cx="17" cy="17.5" r="1.8" /></svg>);
+export const IconEdit = ({ className }: P) => (<svg {...base} className={className}><path d="M4 20h4l11-11-4-4L4 16z" /><path d="m13.5 6.5 4 4" /></svg>);
+export const IconCamera = ({ className }: P) => (<svg {...base} className={className}><path d="M4 8h3l1.5-2.5h7L17 8h3v11H4z" /><circle cx="12" cy="13.5" r="3.5" /></svg>);
+export const IconTrash = ({ className }: P) => (<svg {...base} className={className}><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13" /></svg>);
+export const IconDots = ({ className }: P) => (<svg {...base} className={className}><circle cx="5" cy="12" r="1.4" /><circle cx="12" cy="12" r="1.4" /><circle cx="19" cy="12" r="1.4" /></svg>);
+export const IconNext = ({ className }: P) => (<svg {...base} className={`${className ?? ""} rtl:rotate-180`}><path d="M5 12h14M13 6l6 6-6 6" /></svg>);

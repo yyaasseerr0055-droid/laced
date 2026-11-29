@@ -5,6 +5,8 @@ import OrderForm from "@/components/OrderForm";
 import { createOrder } from "../actions";
 import { orderFormLabels } from "@/lib/orderLabels";
 
+export const metadata = { title: "New order" };
+
 export default async function NewOrderPage({ searchParams }: PageProps<"/admin/orders/new">) {
   await requireAdmin();
   const { t, lang } = await getT();
@@ -15,11 +17,12 @@ export default async function NewOrderPage({ searchParams }: PageProps<"/admin/o
     db.from("couriers").select("id,name").eq("active", true).order("name"),
   ]);
   const gov = (g: string | null) => (g === "Giza" ? t("giza") : g === "Cairo" ? t("cairo") : g ?? "");
-  const message = error === "fields" ? t("needFields") : error === "items" ? t("needItem") : error ? t("cError") : null;
+  const message =
+    error === "fields" ? t("needFields") : error === "items" ? t("needItem") : error === "phone" ? t("phoneLooksWrong") : error ? t("somethingWrong") : null;
 
   return (
-    <div className="space-y-6">
-      <h1 className="text-3xl font-extrabold tracking-tight">{t("newOrder")}</h1>
+    <div className="mx-auto max-w-3xl space-y-5">
+      <h1 className="h-title text-2xl sm:text-3xl">{t("newOrder")}</h1>
       <OrderForm
         action={createOrder}
         labels={orderFormLabels(t)}

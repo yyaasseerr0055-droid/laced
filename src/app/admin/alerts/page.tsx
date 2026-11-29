@@ -5,6 +5,10 @@ import { getT, type Key, type Status } from "@/lib/i18n";
 import { createServiceClient } from "@/lib/supabase";
 import { dateTimeLabel } from "@/lib/format";
 import StatusPill from "@/components/StatusPill";
+import Empty from "@/components/Empty";
+import { IconBell } from "@/components/Icons";
+
+export const metadata = { title: "Alerts" };
 
 type A = {
   id: number; new_status: Status; old_status: Status | null; note: string | null; created_at: string; read_at: string | null;
@@ -34,38 +38,31 @@ export default async function AlertsPage() {
   const unread = rows.filter((r) => !r.read_at).length;
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto max-w-3xl space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-extrabold tracking-tight">{t("alertsTitle")}</h1>
+          <h1 className="h-title text-2xl sm:text-3xl">{t("alertsTitle")}</h1>
           <p className="text-muted">{t("alertsHint")}</p>
         </div>
-        {unread > 0 && (
-          <form action={markAllRead}><button className="btn btn-line btn-sm">{t("markAllRead")}</button></form>
-        )}
+        {unread > 0 && <form action={markAllRead}><button className="btn btn-outline btn-sm">{t("markAllRead")}</button></form>}
       </div>
 
       {rows.length === 0 ? (
-        <div className="panel border-dashed p-10 text-center">
-          <p className="text-lg font-bold">{t("noAlerts")}</p>
-          <p className="mt-1 text-muted">{t("noAlertsHint")}</p>
-        </div>
+        <Empty icon={<IconBell />} title={t("noAlerts")} hint={t("noAlertsHint")} />
       ) : (
-        <ul className="space-y-3">
+        <ul className="space-y-2.5">
           {rows.map((a) => (
             <li key={a.id}>
-              <Link href={a.orders ? `/admin/orders/${a.orders.id}` : "#"} className={`panel flex items-start gap-4 p-4 transition-colors hover:bg-surface ${a.read_at ? "" : "border-foreground"}`}>
-                <span className={`mt-2 h-3 w-3 shrink-0 rounded-full ${a.read_at ? "bg-line" : "bg-accent"}`} aria-label={a.read_at ? "read" : "unread"} />
+              <Link href={a.orders ? `/admin/orders/${a.orders.id}` : "#"} className={`card card-hover flex items-start gap-3.5 p-4 ${a.read_at ? "" : "!border-accent/40 !bg-accent-soft/40"}`}>
+                <span className={`mt-2 h-2.5 w-2.5 shrink-0 rounded-full ${a.read_at ? "bg-line" : "bg-accent"}`} aria-hidden />
                 <span className="min-w-0 flex-1">
-                  <span className="block font-bold">
-                    <span className="num">#{a.orders?.order_number}</span> · {a.orders?.customer_name}
-                  </span>
+                  <span className="block font-semibold"><span className="num">#{a.orders?.order_number}</span> · <span dir="auto">{a.orders?.customer_name}</span></span>
                   <span className="block text-sm text-muted">{a.couriers?.name} · {dateTimeLabel(a.created_at, lang)}</span>
                   {(a.reason_id || a.note) && (
                     <span className="mt-1 block text-sm">
-                      {a.reason_id && <span className="font-medium text-accent">{reasonText(a.reason_id)}</span>}
+                      {a.reason_id && <span className="font-medium text-bad">{reasonText(a.reason_id)}</span>}
                       {a.reason_id && a.note ? " · " : ""}
-                      {a.note}
+                      <span dir="auto">{a.note}</span>
                     </span>
                   )}
                 </span>

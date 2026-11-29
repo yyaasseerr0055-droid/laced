@@ -50,14 +50,14 @@ export default function AlertWatcher({
   return (
     <div
       role="status"
-      className="fixed inset-x-4 top-4 z-50 mx-auto flex max-w-md items-center gap-3 rounded-2xl border-[1.5px] border-foreground bg-white p-4 shadow-[0_10px_40px_rgba(0,0,0,0.18)] settle"
+      className="card settle fixed inset-x-4 top-[calc(1rem+var(--safe-top))] z-50 mx-auto flex max-w-md items-center gap-3 !shadow-[var(--shadow-lg)] p-4"
     >
       <span className="h-3 w-3 shrink-0 rounded-full bg-accent" aria-hidden />
       <div className="min-w-0 flex-1">
         <p className="text-xs text-muted">{title}</p>
         <p className="truncate font-semibold">{toast}</p>
       </div>
-      <button className="btn btn-soft btn-sm" onClick={() => setToast(null)} aria-label="close">✕</button>
+      <button className="icon-btn !h-8 !w-8" onClick={() => setToast(null)} aria-label="close">✕</button>
     </div>
   );
 }

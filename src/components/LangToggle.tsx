@@ -6,7 +6,7 @@ export default async function LangToggle({ block }: { block?: boolean }) {
   return (
     <form action={setLang}>
       <input type="hidden" name="lang" value={lang === "ar" ? "en" : "ar"} />
-      <button type="submit" className={`btn btn-line btn-sm ${block ? "btn-block" : ""}`}>
+      <button type="submit" className={`btn btn-outline btn-sm ${block ? "btn-block" : ""}`}>
         {t("switchLanguage")}
       </button>
     </form>

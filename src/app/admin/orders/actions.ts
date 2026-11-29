@@ -4,95 +4,109 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/admin";
 import { createServiceClient } from "@/lib/supabase";
+import { safeUrl } from "@/lib/format";
+import {
+  IMAGE_BUCKET, cleanItem, cleanPhone, createOrderRecord, insertItems, validImage,
+  type ItemInput, type OrderInput,
+} from "@/lib/orders";
 
-type Item = { product_name: string; size: string | null; quantity: number; price: number };
+const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
+const opt = (fd: FormData, k: string) => str(fd, k) || null;
 
-function str(fd: FormData, k: string) {
-  return String(fd.get(k) ?? "").trim();
-}
-function opt(fd: FormData, k: string) {
-  const v = str(fd, k);
-  return v === "" ? null : v;
-}
-
-function readItems(fd: FormData): Item[] {
+function readItems(fd: FormData, orderId?: string): { items: ItemInput[]; removedPaths: string[]; badImage: boolean } {
   const names = fd.getAll("item_name").map(String);
-  const sizes = fd.getAll("item_size").map(String);
+  const descs = fd.getAll("item_description").map(String);
+  const vars = fd.getAll("item_variation").map(String);
   const qtys = fd.getAll("item_qty").map(String);
   const prices = fd.getAll("item_price").map(String);
-  const out: Item[] = [];
+  const images = fd.getAll("item_image");
+  const keeps = fd.getAll("item_keep").map(String);
+  const paths = fd.getAll("item_path").map(String);
+  const items: ItemInput[] = [];
+  const removedPaths: string[] = [];
+  let badImage = false;
   names.forEach((n, i) => {
-    const name = n.trim();
-    if (!name) return;
-    out.push({
-      product_name: name,
-      size: (sizes[i] ?? "").trim() || null,
-      quantity: Math.max(1, parseInt(qtys[i] ?? "1", 10) || 1),
-      price: Math.max(0, Number(prices[i] ?? 0) || 0),
+    const file = images[i] && typeof images[i] !== "string" ? (images[i] as File) : null;
+    if (validImage(file)) badImage = true;
+    const existing = paths[i] || null;
+    const keep = keeps[i] === "1" && !!existing && !!orderId && existing.startsWith(`${orderId}/`) && !(file && file.size > 0);
+    const it = cleanItem({
+      product_name: n, description: descs[i], variation: vars[i], quantity: Number(qtys[i]), price: Number(prices[i]),
+      image: file, keep_image_path: keep ? existing : null,
     });
+    if (!it) { if (existing) removedPaths.push(existing); return; }
+    if (existing && !keep) removedPaths.push(existing);
+    items.push(it);
   });
-  return out;
+  return { items, removedPaths, badImage };
 }
 
-function readOrder(fd: FormData) {
+function readOrder(fd: FormData): { order: OrderInput; phoneOk: boolean } {
+  const phone = cleanPhone(str(fd, "customer_phone"));
+  const p2raw = str(fd, "additional_phone");
+  const p2 = p2raw ? cleanPhone(p2raw) : null;
   return {
-    customer_name: str(fd, "customer_name"),
-    customer_phone: str(fd, "customer_phone"),
-    address: str(fd, "address"),
-    area_id: opt(fd, "area_id"),
-    customer_location_link: opt(fd, "customer_location_link"),
-    notes: opt(fd, "notes"),
-    delivery_date: opt(fd, "delivery_date"),
+    phoneOk: !!phone && (!p2raw || !!p2),
+    order: {
+      customer_name: str(fd, "customer_name").slice(0, 120),
+      customer_phone: phone ?? str(fd, "customer_phone"),
+      additional_phone: p2,
+      address: str(fd, "address").slice(0, 500),
+      area_id: opt(fd, "area_id"),
+      customer_location_link: safeUrl(str(fd, "customer_location_link")),
+      notes: opt(fd, "notes")?.slice(0, 500) ?? null,
+      delivery_instructions: opt(fd, "delivery_instructions")?.slice(0, 500) ?? null,
+      delivery_date: opt(fd, "delivery_date"),
+    },
   };
 }
 
 export async function createOrder(fd: FormData) {
   await requireAdmin();
-  const order = readOrder(fd);
-  const items = readItems(fd);
+  const { order, phoneOk } = readOrder(fd);
+  const { items, badImage } = readItems(fd);
   if (!order.customer_name || !order.customer_phone || !order.address) redirect("/admin/orders/new?error=fields");
+  if (!phoneOk) redirect("/admin/orders/new?error=phone");
   if (items.length === 0) redirect("/admin/orders/new?error=items");
+  if (badImage) redirect("/admin/orders/new?error=image");
 
   const db = createServiceClient();
-  const { data, error } = await db
-    .from("orders")
-    .insert({ ...order, created_by: "admin" })
-    .select("id")
-    .single();
-  if (error || !data) redirect("/admin/orders/new?error=save");
-
-  const { error: itemsError } = await db.from("order_items").insert(items.map((i) => ({ ...i, order_id: data.id })));
-  if (itemsError) redirect("/admin/orders/new?error=save");
-
-  const courier = opt(fd, "courier_id");
-  if (courier) await db.rpc("assign_order", { p_order_id: data.id, p_courier_id: courier, p_actor_name: "admin" });
+  const res = await createOrderRecord(db, order, items, opt(fd, "courier_id"));
+  if (!res.id) redirect("/admin/orders/new?error=save");
 
   revalidatePath("/admin", "layout");
-  redirect(`/admin/orders/${data.id}`);
+  redirect(`/admin/orders/${res.id}?ok=created`);
 }
 
 export async function updateOrder(id: string, fd: FormData) {
   await requireAdmin();
-  const order = readOrder(fd);
-  const items = readItems(fd);
-  if (!order.customer_name || !order.customer_phone || !order.address) redirect(`/admin/orders/${id}/edit?error=fields`);
-  if (items.length === 0) redirect(`/admin/orders/${id}/edit?error=items`);
+  const { order, phoneOk } = readOrder(fd);
+  const { items, removedPaths, badImage } = readItems(fd, id);
+  const back = `/admin/orders/${id}/edit`;
+  if (!order.customer_name || !order.customer_phone || !order.address) redirect(`${back}?error=fields`);
+  if (!phoneOk) redirect(`${back}?error=phone`);
+  if (items.length === 0) redirect(`${back}?error=items`);
+  if (badImage) redirect(`${back}?error=image`);
 
   const db = createServiceClient();
   const { error } = await db.from("orders").update(order).eq("id", id);
-  if (error) redirect(`/admin/orders/${id}/edit?error=save`);
+  if (error) redirect(`${back}?error=save`);
   await db.from("order_items").delete().eq("order_id", id);
-  const { error: itemsError } = await db.from("order_items").insert(items.map((i) => ({ ...i, order_id: id })));
-  if (itemsError) redirect(`/admin/orders/${id}/edit?error=save`);
+  const itemsError = await insertItems(db, id, items);
+  if (itemsError) redirect(`${back}?error=save`);
+  if (removedPaths.length) await db.storage.from(IMAGE_BUCKET).remove(removedPaths.filter((p) => p.startsWith(`${id}/`)));
 
   revalidatePath("/admin", "layout");
-  redirect(`/admin/orders/${id}`);
+  redirect(`/admin/orders/${id}?ok=updated`);
 }
 
-export async function assignOrder(id: string, fd: FormData) {
+/** Assign or reassign. `back` lets the orders list reuse this without leaving the page. */
+export async function assignOrder(id: string, back: string | null, fd: FormData) {
   await requireAdmin();
   const courier = str(fd, "courier_id");
-  if (!courier) redirect(`/admin/orders/${id}`);
+  const dest = back && back.startsWith("/admin") ? back : `/admin/orders/${id}`;
+  const sep = dest.includes("?") ? "&" : "?";
+  if (!courier) redirect(dest);
   const { error } = await createServiceClient().rpc("assign_order", {
     p_order_id: id,
     p_courier_id: courier,
@@ -100,10 +114,10 @@ export async function assignOrder(id: string, fd: FormData) {
     p_note: opt(fd, "note"),
   });
   revalidatePath("/admin", "layout");
-  redirect(`/admin/orders/${id}${error ? "?error=assign" : ""}`);
+  redirect(`${dest}${sep}${error ? "err=assign" : "ok=assigned"}`);
 }
 
-export async function changeStatus(id: string, fd: FormData) {
+export async function changeStatus(id: string, back: string | null, fd: FormData) {
   await requireAdmin();
   const status = str(fd, "status");
   const { error } = await createServiceClient().rpc("change_order_status", {
@@ -116,5 +130,7 @@ export async function changeStatus(id: string, fd: FormData) {
     p_new_date: opt(fd, "new_date"),
   });
   revalidatePath("/admin", "layout");
-  redirect(`/admin/orders/${id}${error ? `?error=${encodeURIComponent(error.message)}` : ""}`);
+  const dest = back && back.startsWith("/admin") ? back : `/admin/orders/${id}`;
+  const sep = dest.includes("?") ? "&" : "?";
+  redirect(`${dest}${sep}${error ? "err=status" : "ok=status"}`);
 }

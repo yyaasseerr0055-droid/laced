@@ -1,4 +1,4 @@
--- Laced Delivery Manager: initial database structure
+-- Delivery OS: initial database structure
 -- Safe to read: it only creates empty tables, rules and a few starter reasons.
 
 -- 1) Areas (fixed list the admin picks from)

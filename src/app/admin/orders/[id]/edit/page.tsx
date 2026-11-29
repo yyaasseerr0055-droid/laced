@@ -6,6 +6,10 @@ import OrderForm from "@/components/OrderForm";
 import { orderFormLabels } from "@/lib/orderLabels";
 import { updateOrder } from "../../actions";
 
+export const metadata = { title: "Edit order" };
+
+type It = { id: string; product_name: string; description: string | null; variation: string | null; quantity: number; price: number; image_path: string | null; created_at: string };
+
 export default async function EditOrderPage({ params, searchParams }: PageProps<"/admin/orders/[id]/edit">) {
   await requireAdmin();
   const { id } = await params;
@@ -19,11 +23,13 @@ export default async function EditOrderPage({ params, searchParams }: PageProps<
   if (!order.data) notFound();
   const o = order.data;
   const gov = (g: string | null) => (g === "Giza" ? t("giza") : g === "Cairo" ? t("cairo") : g ?? "");
-  const message = error === "fields" ? t("needFields") : error === "items" ? t("needItem") : error ? t("cError") : null;
+  const message =
+    error === "fields" ? t("needFields") : error === "items" ? t("needItem") : error === "phone" ? t("phoneLooksWrong") : error ? t("somethingWrong") : null;
+  const items = ((o.order_items ?? []) as It[]).sort((a, b) => a.created_at.localeCompare(b.created_at));
 
   return (
-    <div className="space-y-6">
-      <h1 className="text-3xl font-extrabold tracking-tight">
+    <div className="mx-auto max-w-3xl space-y-5">
+      <h1 className="h-title text-2xl sm:text-3xl">
         {t("editOrder")} <span className="num">#{o.order_number}</span>
       </h1>
       <OrderForm
@@ -32,10 +38,12 @@ export default async function EditOrderPage({ params, searchParams }: PageProps<
         areas={(areas.data ?? []).map((a) => ({ id: a.id, label: lang === "ar" ? a.name_ar : a.name_en, group: gov(a.governorate) }))}
         couriers={[]}
         initial={{
-          customer_name: o.customer_name, customer_phone: o.customer_phone, address: o.address, area_id: o.area_id,
-          customer_location_link: o.customer_location_link, notes: o.notes, delivery_date: o.delivery_date,
-          items: (o.order_items ?? []).map((i: { product_name: string; size: string | null; quantity: number; price: number }) => ({
-            name: i.product_name, size: i.size ?? "", qty: String(i.quantity), price: String(i.price),
+          customer_name: o.customer_name, customer_phone: o.customer_phone, additional_phone: o.additional_phone, address: o.address,
+          area_id: o.area_id, customer_location_link: o.customer_location_link, notes: o.notes,
+          delivery_instructions: o.delivery_instructions, delivery_date: o.delivery_date,
+          items: items.map((i) => ({
+            name: i.product_name, description: i.description ?? "", variation: i.variation ?? "", qty: String(i.quantity), price: String(i.price),
+            imageUrl: i.image_path ? `/api/img/${i.id}` : null, imagePath: i.image_path,
           })),
         }}
         showCourier={false}

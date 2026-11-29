@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import type { CourierResult } from "@/app/admin/couriers/actions";
 import { waHref } from "@/lib/format";
+import ConfirmButton from "./ConfirmButton";
 
 type Labels = {
   ready: string; sendNow: string; link: string; pin: string; copy: string; copied: string; whatsapp: string;
@@ -14,7 +15,7 @@ function Copy({ value, labels }: { value: string; labels: Labels }) {
   return (
     <button
       type="button"
-      className="btn btn-soft btn-sm"
+      className="btn btn-outline btn-sm"
       onClick={async () => {
         try { await navigator.clipboard.writeText(value); setDone(true); setTimeout(() => setDone(false), 1500); } catch { /* ignore */ }
       }}
@@ -29,9 +30,9 @@ export function ShareCard({ r, labels }: { r: CourierResult; labels: Labels }) {
   const msg = (r.lang === "en" ? labels.waMsgEn : labels.waMsgAr).replace("{name}", r.name ?? "");
   const full = `${msg}\n${r.link}\nPIN: ${r.pin}`;
   return (
-    <div className="tag settle space-y-4 p-5" role="status">
+    <div className="card settle space-y-4 !border-accent/40 p-5" role="status">
       <div>
-        <p className="text-lg font-extrabold">{labels.ready} · {r.name}</p>
+        <p className="text-lg font-bold">{labels.ready} · {r.name}</p>
         <p className="text-sm text-muted">
           {r.note === "pin" ? labels.pinChanged : r.note === "link" ? labels.linkChanged : labels.sendNow}
         </p>
@@ -47,18 +48,18 @@ export function ShareCard({ r, labels }: { r: CourierResult; labels: Labels }) {
         <div>
           <span className="label">{labels.pin}</span>
           <div className="flex items-center gap-3">
-            <span className="order-no num rounded-xl bg-foreground px-5 py-3 text-3xl tracking-[0.3em] text-white">{r.pin}</span>
+            <span className="num rounded-xl px-5 py-3 text-3xl font-bold tracking-[0.3em] text-white" style={{ background: "var(--ink)" }}>{r.pin}</span>
             <Copy value={r.pin} labels={labels} />
           </div>
         </div>
       </div>
-      <div className="flex flex-wrap gap-2 border-t border-dashed border-line pt-4">
+      <div className="flex flex-wrap gap-2 border-t border-line pt-4">
         {r.phone ? (
-          <a className="btn btn-ink btn-sm" target="_blank" rel="noopener" href={waHref(r.phone, full)}>
+          <a className="btn btn-primary btn-sm" target="_blank" rel="noopener" href={waHref(r.phone, full)}>
             {labels.whatsapp}
           </a>
         ) : (
-          <a className="btn btn-ink btn-sm" target="_blank" rel="noopener" href={`https://wa.me/?text=${encodeURIComponent(full)}`}>
+          <a className="btn btn-primary btn-sm" target="_blank" rel="noopener" href={`https://wa.me/?text=${encodeURIComponent(full)}`}>
             {labels.whatsapp}
           </a>
         )}
@@ -78,7 +79,7 @@ export function CourierCreateForm({
   const [state, formAction, pending] = useActionState(action, {});
   return (
     <div className="space-y-4">
-      <form action={formAction} className="panel panel-pad grid gap-4 sm:grid-cols-[1fr_1fr_10rem_auto] sm:items-end">
+      <form action={formAction} className="card card-pad grid gap-4 !p-5 sm:grid-cols-[1fr_1fr_10rem_auto] sm:items-end">
         <label className="block">
           <span className="label">{fields.name}</span>
           <input name="name" required className="input" autoComplete="off" />
@@ -94,9 +95,9 @@ export function CourierCreateForm({
             <option value="en">{fields.en}</option>
           </select>
         </label>
-        <button className="btn btn-red" disabled={pending} type="submit">{fields.create}</button>
+        <button className="btn btn-primary" disabled={pending} type="submit">{fields.create}</button>
       </form>
-      {state.error && <p role="alert" className="rounded-xl border-[1.5px] border-accent bg-accent-soft p-3 text-sm font-medium text-accent">{fields.error}</p>}
+      {state.error && <p role="alert" className="alert alert-bad">{fields.error}</p>}
       <ShareCard r={state} labels={labels} />
     </div>
   );
@@ -110,17 +111,25 @@ export function CourierRowActions({
   toggle: () => Promise<void>;
   active: boolean;
   labels: Labels;
-  texts: { newPin: string; newLink: string; off: string; on: string };
+  texts: {
+    newPin: string; newLink: string; off: string; on: string; cancel: string; confirm: string;
+    confirmPinTitle: string; confirmPinBody: string; confirmLinkTitle: string; confirmLinkBody: string; confirmOffTitle: string; confirmOffBody: string;
+  };
 }) {
   const [pinState, pinForm, pinPending] = useActionState(resetAction, {});
   const [linkState, linkForm, linkPending] = useActionState(linkAction, {});
   const shown = linkState.ok ? linkState : pinState;
+  const c = { confirmLabel: texts.confirm, cancelLabel: texts.cancel };
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap gap-2">
-        <form action={pinForm}><button className="btn btn-soft btn-sm" disabled={pinPending}>{texts.newPin}</button></form>
-        <form action={linkForm}><button className="btn btn-soft btn-sm" disabled={linkPending}>{texts.newLink}</button></form>
-        <form action={toggle}><button className={`btn btn-sm ${active ? "btn-line" : "btn-ink"}`}>{active ? texts.off : texts.on}</button></form>
+        <form action={pinForm}><ConfirmButton {...c} title={texts.confirmPinTitle} message={texts.confirmPinBody} className="btn btn-soft btn-sm">{pinPending ? "…" : texts.newPin}</ConfirmButton></form>
+        <form action={linkForm}><ConfirmButton {...c} title={texts.confirmLinkTitle} message={texts.confirmLinkBody} className="btn btn-soft btn-sm">{linkPending ? "…" : texts.newLink}</ConfirmButton></form>
+        {active ? (
+          <form action={toggle}><ConfirmButton {...c} title={texts.confirmOffTitle} message={texts.confirmOffBody} className="btn btn-outline btn-sm" danger>{texts.off}</ConfirmButton></form>
+        ) : (
+          <form action={toggle}><button className="btn btn-primary btn-sm">{texts.on}</button></form>
+        )}
       </div>
       <ShareCard r={shown} labels={labels} />
     </div>

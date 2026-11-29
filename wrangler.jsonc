@@ -10,5 +10,6 @@
     "SUPABASE_URL": "https://hjxeticcovajjcunfhpm.supabase.co",
     "ADMIN_EMAIL": "yyaasseerr0055@gmail.com"
   },
+  "ai": { "binding": "AI" },
   "observability": { "enabled": true }
 }

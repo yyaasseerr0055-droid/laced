@@ -2,7 +2,8 @@ import { redirect } from "next/navigation";
 import { getT } from "@/lib/i18n";
 import { getAdmin } from "@/lib/admin";
 import LangToggle from "@/components/LangToggle";
-import Brand from "@/components/Brand";
+import Brand, { BrandMark } from "@/components/Brand";
+import { Splash, InstallPrompt } from "@/components/Pwa";
 import { signIn } from "./actions";
 
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
@@ -13,52 +14,34 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const message = error === "wrong" ? t("wrongLogin") : error === "notadmin" ? t("notAdmin") : null;
 
   return (
-    <main className="grid min-h-screen lg:grid-cols-2">
-      <section className="relative hidden overflow-hidden bg-foreground p-12 text-white lg:flex lg:flex-col lg:justify-between">
-        <div className="flex items-center gap-3">
-          <span className="relative grid h-10 w-10 place-items-center rounded-xl bg-white text-foreground">
-            <span className="text-xl font-extrabold leading-none">L</span>
-            <span className="absolute -end-1 -top-1 h-3 w-3 rounded-full border-2 border-foreground bg-accent" />
-          </span>
-          <span className="text-lg font-extrabold">Laced</span>
-        </div>
-        <div aria-hidden className="relative">
-          <p className="order-no select-none text-[11rem] text-white/10">1001</p>
-          <div className="absolute inset-x-0 bottom-0 border-t-2 border-dashed border-white/25" />
-        </div>
-        <p className="max-w-xs text-sm text-white/60">{t("appSub")}</p>
-      </section>
-
-      <section className="flex flex-col px-5 py-6 sm:px-10">
-        <div className="flex items-center justify-between lg:justify-end">
-          <div className="lg:hidden"><Brand /></div>
-          <LangToggle />
-        </div>
-        <div className="flex flex-1 items-center">
-          <form action={signIn} className="mx-auto w-full max-w-sm space-y-5 settle">
+    <main className="flex min-h-screen flex-col bg-canvas px-5 pb-8 pt-6 sm:px-10">
+      <Splash />
+      <div className="mx-auto flex w-full max-w-sm items-center justify-between">
+        <Brand />
+        <LangToggle />
+      </div>
+      <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-5">
+        <form action={signIn} className="card card-pad settle space-y-5 !p-6">
+          <div className="space-y-3">
+            <BrandMark size={44} />
             <div>
-              <h1 className="text-3xl font-extrabold tracking-tight">{t("signInTitle")}</h1>
+              <h1 className="h-title text-2xl">{t("signInTitle")}</h1>
               <p className="mt-1 text-muted">{t("signInHint")}</p>
             </div>
-
-            {message && (
-              <p role="alert" className="rounded-xl border-[1.5px] border-accent bg-accent-soft px-4 py-3 text-sm font-medium text-accent">
-                {message}
-              </p>
-            )}
-
-            <label className="block">
-              <span className="label">{t("email")}</span>
-              <input name="email" type="email" required autoComplete="username" dir="ltr" className="input" />
-            </label>
-            <label className="block">
-              <span className="label">{t("password")}</span>
-              <input name="password" type="password" required autoComplete="current-password" dir="ltr" className="input" />
-            </label>
-            <button type="submit" className="btn btn-ink btn-block">{t("signInButton")}</button>
-          </form>
-        </div>
-      </section>
+          </div>
+          {message && <p role="alert" className="alert alert-bad">{message}</p>}
+          <label className="block">
+            <span className="label">{t("email")}</span>
+            <input name="email" type="email" required autoComplete="username" dir="ltr" className="input" />
+          </label>
+          <label className="block">
+            <span className="label">{t("password")}</span>
+            <input name="password" type="password" required autoComplete="current-password" dir="ltr" className="input" />
+          </label>
+          <button type="submit" className="btn btn-primary btn-lg btn-block">{t("signInButton")}</button>
+        </form>
+        <InstallPrompt labels={{ title: t("installTitle"), install: t("installButton"), iosTitle: t("iosTitle"), iosStep1: t("iosStep1"), iosStep2: t("iosStep2"), dismiss: t("dismiss") }} />
+      </div>
     </main>
   );
 }

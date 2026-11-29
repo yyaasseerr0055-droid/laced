@@ -20,14 +20,14 @@ export default function PinForm({
           autoComplete="off"
           dir="ltr"
           placeholder="••••"
-          className="input !min-h-20 text-center !text-4xl font-extrabold tracking-[0.6em] placeholder:tracking-[0.4em]"
+          className="input !min-h-20 text-center !text-4xl font-bold tracking-[0.6em] placeholder:tracking-[0.4em]"
           onChange={(e) => {
             e.currentTarget.value = e.currentTarget.value.replace(/\D/g, "").slice(0, 4);
             if (e.currentTarget.value.length === 4) form.current?.requestSubmit();
           }}
         />
       </label>
-      <button type="submit" className="btn btn-ink btn-block !min-h-14 text-lg">{button}</button>
+      <button type="submit" className="btn btn-primary btn-lg btn-block">{button}</button>
     </form>
   );
 }
