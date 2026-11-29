@@ -101,6 +101,17 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/ad
           </div>
         )}
 
+        {closed || o.status === "failed" || o.status === "unavailable" ? (
+          <div className="flex flex-wrap items-center gap-3 border-t border-line px-5 py-3 ps-6 sm:px-6">
+            <p className="flex-1 text-sm text-muted">{t("reopenHint")}</p>
+            <form action={changeStatus.bind(null, id, back)}>
+              <input type="hidden" name="status" value={o.status === "delivered" ? "out_for_delivery" : o.courier_id ? "assigned" : "new"} />
+              <input type="hidden" name="note" value={t("reopen")} />
+              <button className="btn btn-outline btn-sm">{t("reopen")}</button>
+            </form>
+          </div>
+        ) : null}
+
         <div className="grid gap-6 border-t border-line p-5 ps-6 sm:grid-cols-2 sm:p-6 sm:ps-7">
           <div className="space-y-3">
             <p className="text-sm font-medium text-muted">{t("customer")}</p>

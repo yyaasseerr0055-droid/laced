@@ -316,6 +316,11 @@ const en = {
   cDueOn: "Due",
   cMore: "More actions",
   cOk: "Done",
+  cUndo: "Marked delivered by mistake?",
+  cUndoConfirm: "Undo — back to out for delivery",
+  cUndoNote: "Marked delivered by mistake",
+  reopen: "Reopen order",
+  reopenHint: "Closed by mistake? Reopen it so it can be delivered again.",
   waCustomerMsg:
     "أهلاً بحضرتك، أنا مندوب توصيل طلبك. ممكن تبعتلي الـ Location بتاع حضرتك عشان أقدر أوصل لحضرتك بسهولة؟",
   of: "of",
@@ -608,6 +613,11 @@ const ar: Record<keyof typeof en, string> = {
   cDueOn: "الموعد",
   cMore: "إجراءات أخرى",
   cOk: "تمام",
+  cUndo: "اتعلّم تم التسليم بالغلط؟",
+  cUndoConfirm: "تراجع — ارجعه خرج للتوصيل",
+  cUndoNote: "اتعلّم تم التسليم بالغلط",
+  reopen: "إعادة فتح الطلب",
+  reopenHint: "اتقفل بالغلط؟ افتحه تاني عشان يتسلّم من جديد.",
   waCustomerMsg:
     "أهلاً بحضرتك، أنا مندوب توصيل طلبك. ممكن تبعتلي الـ Location بتاع حضرتك عشان أقدر أوصل لحضرتك بسهولة؟",
   of: "من",

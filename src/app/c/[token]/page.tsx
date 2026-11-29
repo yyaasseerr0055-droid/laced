@@ -193,6 +193,17 @@ export default async function CourierPage({ params, searchParams }: PageProps<"/
                   ))}
                 </ul>
 
+                {closed && o.status === "delivered" && (
+                  <details>
+                    <summary className="btn btn-outline btn-block cursor-pointer list-none">{t("cUndo")}</summary>
+                    <form action={courierStatus.bind(null, token, o.id, "today")} className="mt-2 space-y-2 rounded-2xl bg-warn-soft p-3">
+                      <input type="hidden" name="status" value="out_for_delivery" />
+                      <input type="hidden" name="note" value={t("cUndoNote")} />
+                      <button className="btn btn-primary btn-block">{t("cUndoConfirm")}</button>
+                    </form>
+                  </details>
+                )}
+
                 {!closed && (
                   <>
                     <div className="grid grid-cols-2 gap-2">
