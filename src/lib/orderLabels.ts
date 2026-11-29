@@ -9,6 +9,7 @@ export function orderFormLabels(t: (k: Key) => string, saveKey: Key = "saveOrder
     itemsSection: t("itemsSection"), product: t("product"), description: t("description"), variation: t("variation"),
     qty: t("qty"), price: t("price"), addPhoto: t("addPhoto"), changePhoto: t("changePhoto"), removePhoto: t("removePhoto"),
     addItem: t("addItem"), removeItem: t("removeItem"), codTotal: t("codTotal"), assignSection: t("assignSection"),
+    needFields: t("needFields"), phoneLooksWrong: t("phoneLooksWrong"), needItem: t("needItem"), somethingWrong: t("somethingWrong"),
     assignLater: t("assignLater"), save: t(saveKey), cancel: t("cancel"), currency: t("currency"),
   };
 }

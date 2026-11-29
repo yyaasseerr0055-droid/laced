@@ -139,7 +139,7 @@ const en = {
   deliveryDate: "Delivery date",
   saveOrder: "Create order",
   saveChanges: "Save changes",
-  needItem: "Add at least one product with a name.",
+  needItem: "Add at least one product: a photo, a size or a name.",
   needFields: "Fill in the customer name, phone and address.",
   phoneLooksWrong: "This phone number does not look right.",
   // order detail
@@ -444,7 +444,7 @@ const ar: Record<keyof typeof en, string> = {
   deliveryDate: "تاريخ التسليم",
   saveOrder: "إنشاء الطلب",
   saveChanges: "حفظ التعديلات",
-  needItem: "أضف منتجاً واحداً على الأقل بالاسم.",
+  needItem: "أضف منتجاً واحداً على الأقل: صورة أو مقاس أو اسم.",
   needFields: "اكتب اسم العميل والموبايل والعنوان.",
   phoneLooksWrong: "رقم الموبايل يبدو غير صحيح.",
   orderNumber: "طلب",

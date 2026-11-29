@@ -1,7 +1,6 @@
 "use client";
 
-import { useState } from "react";
-import { useFormStatus } from "react-dom";
+import { useState, useTransition } from "react";
 import Link from "next/link";
 import { IconPlus, IconTrash } from "./Icons";
 import ImageField from "./ImageField";
@@ -10,17 +9,12 @@ type Opt = { id: string; label: string; group?: string };
 export type FormItem = { name: string; description: string; variation: string; qty: string; price: string; imageUrl?: string | null; imagePath?: string | null };
 export type OrderFormLabels = Record<string, string>;
 
-function Submit({ children }: { children: string }) {
-  const { pending } = useFormStatus();
-  return <button type="submit" className="btn btn-primary btn-lg" disabled={pending}>{pending ? "…" : children}</button>;
-}
-
 const blank = (): FormItem => ({ name: "", description: "", variation: "", qty: "1", price: "" });
 
 export default function OrderForm({
   action, labels, areas, couriers, initial, showCourier, cancelHref, error,
 }: {
-  action: (fd: FormData) => void | Promise<void>;
+  action: (fd: FormData) => Promise<{ error?: string } | undefined>;
   labels: OrderFormLabels;
   areas: Opt[];
   couriers: Opt[];
@@ -32,6 +26,8 @@ export default function OrderForm({
   cancelHref: string;
   error?: string | null;
 }) {
+  const [pending, start] = useTransition();
+  const [formError, setFormError] = useState<string | null>(error ?? null);
   const [items, setItems] = useState<FormItem[]>(initial?.items?.length ? initial.items : [blank()]);
   const [keys, setKeys] = useState<number[]>(() => (initial?.items?.length ? initial.items : [blank()]).map((_, i) => i));
   const [next, setNext] = useState(100);
@@ -41,8 +37,30 @@ export default function OrderForm({
   const groups = Array.from(new Set(areas.map((a) => a.group ?? "")));
 
   return (
-    <form action={action} className="space-y-5">
-      {error && <p role="alert" className="alert alert-bad">{error}</p>}
+    <form
+      className="space-y-5"
+      onSubmit={(e) => {
+        // Submitted by script (not a plain form action) so nothing typed is ever cleared if something is wrong.
+        e.preventDefault();
+        const fd = new FormData(e.currentTarget);
+        const phone = String(fd.get("customer_phone") ?? "").replace(/[^\d+]/g, "");
+        if (!/^\+?\d{8,15}$/.test(phone)) { setFormError(labels.phoneLooksWrong); return; }
+        const hasItem = fd.getAll("item_name").some((v, i) =>
+          String(v).trim() || String(fd.getAll("item_variation")[i] ?? "").trim() || Number(fd.getAll("item_price")[i]) > 0 ||
+          (fd.getAll("item_image")[i] instanceof File && (fd.getAll("item_image")[i] as File).size > 0) || String(fd.getAll("item_path")[i] ?? "") !== "" );
+        if (!hasItem) { setFormError(labels.needItem); return; }
+        setFormError(null);
+        start(async () => {
+          const res = await action(fd);
+          if (res?.error) {
+            const map: Record<string, string> = { fields: labels.needFields, phone: labels.phoneLooksWrong, items: labels.needItem };
+            setFormError(map[res.error] ?? labels.somethingWrong);
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          }
+        });
+      }}
+    >
+      {formError && <p role="alert" className="alert alert-bad">{formError}</p>}
 
       <section className="card card-pad space-y-4 !p-5">
         <h2 className="text-lg font-bold">{labels.customerSection}</h2>
@@ -102,7 +120,7 @@ export default function OrderForm({
             <div key={keys[idx]} className="space-y-3 rounded-2xl bg-surface p-3.5">
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-[1fr_5rem_7rem]">
                 <label className="col-span-2 block sm:col-span-1">
-                  <span className="label">{labels.product}</span>
+                  <span className="label">{labels.product} <span className="text-muted/70">({labels.optional})</span></span>
                   <input name="item_name" value={it.name} onChange={(e) => set(idx, "name", e.target.value)} className="input" autoComplete="off" dir="auto" />
                 </label>
                 <label className="block">
@@ -167,7 +185,7 @@ export default function OrderForm({
       )}
 
       <div className="flex flex-wrap gap-3">
-        <Submit>{labels.save}</Submit>
+        <button type="submit" className="btn btn-primary btn-lg" disabled={pending}>{pending ? "…" : labels.save}</button>
         <Link href={cancelHref} className="btn btn-soft btn-lg">{labels.cancel}</Link>
       </div>
     </form>

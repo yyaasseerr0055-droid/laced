@@ -61,39 +61,40 @@ function readOrder(fd: FormData): { order: OrderInput; phoneOk: boolean } {
   };
 }
 
-export async function createOrder(fd: FormData) {
+export type FormResult = { error?: string } | undefined;
+
+export async function createOrder(fd: FormData): Promise<FormResult> {
   await requireAdmin();
   const { order, phoneOk } = readOrder(fd);
   const { items, badImage } = readItems(fd);
-  if (!order.customer_name || !order.customer_phone || !order.address) redirect("/admin/orders/new?error=fields");
-  if (!phoneOk) redirect("/admin/orders/new?error=phone");
-  if (items.length === 0) redirect("/admin/orders/new?error=items");
-  if (badImage) redirect("/admin/orders/new?error=image");
+  if (!order.customer_name || !order.customer_phone || !order.address) return { error: "fields" };
+  if (!phoneOk) return { error: "phone" };
+  if (items.length === 0) return { error: "items" };
+  if (badImage) return { error: "image" };
 
   const db = createServiceClient();
   const res = await createOrderRecord(db, order, items, opt(fd, "courier_id"));
-  if (!res.id) redirect("/admin/orders/new?error=save");
+  if (!res.id) return { error: "save" };
 
   revalidatePath("/admin", "layout");
   redirect(`/admin/orders/${res.id}?ok=created`);
 }
 
-export async function updateOrder(id: string, fd: FormData) {
+export async function updateOrder(id: string, fd: FormData): Promise<FormResult> {
   await requireAdmin();
   const { order, phoneOk } = readOrder(fd);
   const { items, removedPaths, badImage } = readItems(fd, id);
-  const back = `/admin/orders/${id}/edit`;
-  if (!order.customer_name || !order.customer_phone || !order.address) redirect(`${back}?error=fields`);
-  if (!phoneOk) redirect(`${back}?error=phone`);
-  if (items.length === 0) redirect(`${back}?error=items`);
-  if (badImage) redirect(`${back}?error=image`);
+  if (!order.customer_name || !order.customer_phone || !order.address) return { error: "fields" };
+  if (!phoneOk) return { error: "phone" };
+  if (items.length === 0) return { error: "items" };
+  if (badImage) return { error: "image" };
 
   const db = createServiceClient();
   const { error } = await db.from("orders").update(order).eq("id", id);
-  if (error) redirect(`${back}?error=save`);
+  if (error) return { error: "save" };
   await db.from("order_items").delete().eq("order_id", id);
   const itemsError = await insertItems(db, id, items);
-  if (itemsError) redirect(`${back}?error=save`);
+  if (itemsError) return { error: "save" };
   if (removedPaths.length) await db.storage.from(IMAGE_BUCKET).remove(removedPaths.filter((p) => p.startsWith(`${id}/`)));
 
   revalidatePath("/admin", "layout");

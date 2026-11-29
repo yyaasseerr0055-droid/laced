@@ -90,7 +90,7 @@ export default function QuickAdd({ labels: L, areas, couriers }: { labels: Label
     setError(null);
     const digits = draft.customer_phone.replace(/\D/g, "");
     if (!draft.customer_name.trim() || !draft.address.trim() || digits.length < 8) { setError(!draft.customer_name.trim() || !draft.address.trim() ? L.needFields : L.phoneLooksWrong); return; }
-    if (!draft.items.some((i) => i.name.trim())) { setError(L.needItem); return; }
+    if (!draft.items.some((i) => i.name.trim() || i.variation.trim() || i.image_index != null || (i.price ?? 0) > 0)) { setError(L.needItem); return; }
     setCreating(true);
     try {
       const fd = new FormData();

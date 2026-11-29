@@ -39,12 +39,16 @@ export function cleanPhone(raw: string): string | null {
 }
 
 export function cleanItem(i: Partial<ItemInput>): ItemInput | null {
-  const name = String(i.product_name ?? "").trim().slice(0, 200);
-  if (!name) return null;
+  const typed = String(i.product_name ?? "").trim().slice(0, 200);
+  const variation = String(i.variation ?? "").trim().slice(0, 200) || null;
+  const hasPhoto = !!(i.image && i.image.size > 0) || !!i.keep_image_path;
+  // The product name is optional: a photo, a size/variation or a price is enough.
+  if (!typed && !variation && !hasPhoto && !(Number(i.price) > 0)) return null;
+  const name = typed || variation || "منتج";
   return {
     product_name: name,
     description: String(i.description ?? "").trim().slice(0, 1000) || null,
-    variation: String(i.variation ?? "").trim().slice(0, 200) || null,
+    variation,
     quantity: Math.min(999, Math.max(1, Math.floor(Number(i.quantity) || 1))),
     price: Math.min(10_000_000, Math.max(0, Number(i.price) || 0)),
     image: i.image && i.image.size > 0 ? i.image : null,

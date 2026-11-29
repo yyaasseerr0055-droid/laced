@@ -32,17 +32,17 @@ export async function POST(req: Request) {
 
   const items: ItemInput[] = [];
   for (const raw of (p.items ?? []).slice(0, 30)) {
-    const it = cleanItem({ product_name: raw.name, description: raw.description, variation: raw.variation, quantity: raw.quantity, price: raw.price });
-    if (!it) continue;
+    let image: File | null = null;
     const idx = raw.image_index;
     if (Number.isInteger(idx)) {
       const f = form.get(`image_${idx}`);
       if (f && typeof f !== "string") {
         if (validImage(f)) return Response.json({ error: "image" }, { status: 400 });
-        it.image = f;
+        image = f;
       }
     }
-    items.push(it);
+    const it = cleanItem({ product_name: raw.name, description: raw.description, variation: raw.variation, quantity: raw.quantity, price: raw.price, image });
+    if (it) items.push(it);
   }
   if (items.length === 0) return Response.json({ error: "items" }, { status: 400 });
 
