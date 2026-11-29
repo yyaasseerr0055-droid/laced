@@ -74,7 +74,7 @@ export function findQuantity(text: string): number | null {
   if (/قطعتين|قطعتان|زوجين|اتنين قطع|اثنين قطع/.test(t)) return 2;
   const m =
     t.match(/(\d{1,3})\s*(?:قطعة|قطع|حتة|حته|pcs?|pieces?|زوج|ازواج|أزواج|pairs?|وحدة|وحدات|units?)/i) ||
-    t.match(/(?:الكمية|كمية|qty|quantity)\s*[:：=\-]?\s*(\d{1,3})/i) ||
+    t.match(/(?:الكمية|كمية|عدد|qty|quantity)\s*[:：=\-]?\s*(\d{1,3})/i) ||
     t.match(/(?:x|×)\s*(\d{1,3})\b/i);
   return m ? Math.min(999, Math.max(1, Number(m[1]))) : null;
 }

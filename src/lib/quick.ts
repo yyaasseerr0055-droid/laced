@@ -182,10 +182,13 @@ export async function analyzeOrder(text: string, images: string[], areas: AreaRo
   const total = money(a.total_price) ?? (base.prices.length === 1 ? base.prices[0] : null);
   items.forEach((it, i) => {
     if (!it.name) flags[`items.${i}.name`] = "missing";
+    if (items.length === 1 && base.quantity && base.quantity !== it.quantity && text.trim()) it.quantity = base.quantity;
     if (it.price == null) {
-      // single product + a clear total in the text -> use it
-      if (items.length === 1 && total != null && textHasNumber(text, total)) it.price = Math.round((total / it.quantity) * 100) / 100;
-      else flags[`items.${i}.price`] = "missing";
+      // single product + a total in the message -> use it (marked uncertain when it came only from an image)
+      if (items.length === 1 && total != null) {
+        it.price = Math.round((total / it.quantity) * 100) / 100;
+        if (!textHasNumber(text, total)) flags[`items.${i}.price`] = "uncertain";
+      } else flags[`items.${i}.price`] = "missing";
     } else {
       const lineTotal = it.price * it.quantity;
       const seen = textHasNumber(text, it.price) || textHasNumber(text, lineTotal) || (total != null && textHasNumber(text, total));
