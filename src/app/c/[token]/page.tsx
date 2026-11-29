@@ -79,9 +79,9 @@ export default async function CourierPage({ params, searchParams }: PageProps<"/
     .limit(200);
   const all = (data ?? []) as unknown as Order[];
   const groups: Record<Tab, Order[]> = {
-    today: all.filter((o) => o.status === "assigned" || o.status === "out_for_delivery").reverse(),
+    today: all.filter((o) => o.status === "assigned" || o.status === "out_for_delivery").sort((a, b) => a.order_number - b.order_number),
     postponed: all.filter((o) => o.status === "postponed").sort((a, b) => (a.delivery_date ?? "").localeCompare(b.delivery_date ?? "")),
-    done: all.filter((o) => ["delivered", "returned", "failed", "unavailable"].includes(o.status)).slice(0, 30),
+    done: all.filter((o) => ["delivered", "returned", "failed", "unavailable"].includes(o.status)).sort((a, b) => b.order_number - a.order_number).slice(0, 30),
   };
   const list = groups[tab];
 
@@ -153,15 +153,15 @@ export default async function CourierPage({ params, searchParams }: PageProps<"/
 
               <div className="space-y-3 p-4">
                 <div>
-                  <p className="text-xl font-bold">{o.customer_name}</p>
-                  <p className="mt-1">{o.address}</p>
-                  {o.notes && <p className="mt-2 rounded-xl bg-surface p-3 text-sm">{o.notes}</p>}
+                  <p dir="auto" className="text-xl font-bold">{o.customer_name}</p>
+                  <p dir="auto" className="mt-1">{o.address}</p>
+                  {o.notes && <p dir="auto" className="mt-2 rounded-xl bg-surface p-3 text-sm">{o.notes}</p>}
                 </div>
 
                 <ul className="space-y-1 text-sm">
                   {o.order_items.map((i) => (
                     <li key={i.id} className="flex justify-between gap-3">
-                      <span className="min-w-0 truncate font-medium">{i.product_name}</span>
+                      <span dir="auto" className="min-w-0 truncate font-medium">{i.product_name}</span>
                       <span className="num shrink-0 text-muted">{i.size ? `${i.size} · ` : ""}× {i.quantity}</span>
                     </li>
                   ))}

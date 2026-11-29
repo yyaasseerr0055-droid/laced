@@ -68,10 +68,10 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/ad
         <div className="grid gap-6 p-5 sm:grid-cols-2 sm:p-6">
           <div className="space-y-3">
             <p className="text-sm text-muted">{t("customer")}</p>
-            <p className="text-xl font-bold">{o.customer_name}</p>
+            <p dir="auto" className="text-xl font-bold">{o.customer_name}</p>
             <p className="num text-muted">{o.customer_phone}</p>
-            <p>{areaName && <span className="font-semibold">{areaName} · </span>}{o.address}</p>
-            {o.notes && <p className="rounded-xl bg-surface p-3 text-sm">{o.notes}</p>}
+            <p dir="auto">{areaName && <span className="font-semibold">{areaName} · </span>}{o.address}</p>
+            {o.notes && <p dir="auto" className="rounded-xl bg-surface p-3 text-sm">{o.notes}</p>}
             <div className="flex flex-wrap gap-2 pt-1">
               <a href={telHref(o.customer_phone)} className="btn btn-line btn-sm"><IconPhone />{t("callCustomer")}</a>
               <a href={waHref(o.customer_phone)} target="_blank" rel="noopener" className="btn btn-soft btn-sm"><IconChat />{t("whatsappCustomer")}</a>
