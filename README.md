@@ -6,7 +6,10 @@ Order and courier management app for Laced (Egypt). Arabic and English, mobile-f
 
 - Stage 1 (requirements): done
 - Stage 2 (database): done, see `supabase/migrations/`
-- Stage 3 (admin dashboard): in progress. Sign-in and dashboard shell done and live on Cloudflare; orders, couriers and areas screens next
+- Stage 3 (admin): done. Dashboard, orders (search, filters, add/edit, assign, history), couriers (link + PIN), alerts, areas
+- Stage 4 (courier app): done. PIN login, Today / Postponed / Done, call + WhatsApp, all statuses, location notes
+- Stage 6 (notifications): in-app alerts done (checked every 15 s); phone push not built yet
+- Hosting: Cloudflare Workers free plan (`npm run cf:deploy`); deploys automatically from `main`
 
 ## Database
 
@@ -32,3 +35,5 @@ Settings (set in the hosting site settings, never in code; see `.env.example`):
 - `SUPABASE_SERVICE_ROLE_KEY` (secret, server only)
 
 Run locally: `npm install`, then `npm run dev`.
+
+Courier links look like `/c/<token>`; each courier gets a 4-digit PIN (5 wrong tries lock the link for 15 minutes).
