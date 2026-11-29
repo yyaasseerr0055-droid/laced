@@ -42,3 +42,8 @@ next-env.d.ts
 
 # keep the example file
 !.env.example
+
+# Cloudflare build output
+.open-next
+.wrangler
+.dev.vars
