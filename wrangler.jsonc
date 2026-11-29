@@ -5,5 +5,10 @@
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "keep_vars": true,
+  "vars": {
+    "SUPABASE_URL": "https://hjxeticcovajjcunfhpm.supabase.co",
+    "ADMIN_EMAIL": "yyaasseerr0055@gmail.com"
+  },
   "observability": { "enabled": true }
 }
