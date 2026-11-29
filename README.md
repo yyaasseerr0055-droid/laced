@@ -6,7 +6,7 @@ Order and courier management app for Laced (Egypt). Arabic and English, mobile-f
 
 - Stage 1 (requirements): done
 - Stage 2 (database): done, see `supabase/migrations/`
-- Stage 3 (admin dashboard): in progress. Sign-in and dashboard shell done; orders, couriers and areas screens next
+- Stage 3 (admin dashboard): in progress. Sign-in and dashboard shell done and live on Cloudflare; orders, couriers and areas screens next
 
 ## Database
 
