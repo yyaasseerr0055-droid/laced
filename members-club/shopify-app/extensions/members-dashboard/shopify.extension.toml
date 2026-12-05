@@ -1,0 +1,20 @@
+api_version = "2026-10"
+
+[[extensions]]
+type = "ui_extension"
+name = "My LACED Membership"
+handle = "members-dashboard"
+
+  # Full page in the new customer accounts ("My LACED Membership")
+  [[extensions.targeting]]
+  target = "customer-account.page.render"
+  module = "./src/MembershipPage.jsx"
+
+  # Small card on the Profile page that links to the full page
+  [[extensions.targeting]]
+  target = "customer-account.profile.block.render"
+  module = "./src/ProfileCard.jsx"
+
+  [extensions.capabilities]
+  api_access = true
+  network_access = true

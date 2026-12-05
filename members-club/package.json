@@ -1,0 +1,26 @@
+{
+  "name": "laced-members-club",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.119.2",
+    "hono": "^4.9.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261201.1",
+    "@types/node": "^20",
+    "@types/pg": "^8.11.0",
+    "embedded-postgres": "18.7.0-beta.19",
+    "pg": "^8.13.0",
+    "typescript": "^5",
+    "vitest": "^3.2.0",
+    "wrangler": "^4.169.0"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "name": "laced-members-club-shopify-app",
+  "private": true,
+  "workspaces": ["extensions/*"],
+  "scripts": {
+    "deploy": "shopify app deploy",
+    "dev": "shopify app dev"
+  },
+  "devDependencies": {
+    "@shopify/cli": "latest"
+  }
+}

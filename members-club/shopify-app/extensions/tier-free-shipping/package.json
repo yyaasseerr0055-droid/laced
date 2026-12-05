@@ -1,0 +1,9 @@
+{
+  "name": "tier-free-shipping",
+  "private": true,
+  "type": "module",
+  "main": "src/index.js",
+  "dependencies": {
+    "@shopify/shopify_function": "^2.0.0"
+  }
+}

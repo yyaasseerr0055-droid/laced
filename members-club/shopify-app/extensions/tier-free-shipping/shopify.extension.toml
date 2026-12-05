@@ -1,0 +1,21 @@
+api_version = "2026-10"
+
+[[extensions]]
+name = "LACED members free shipping"
+handle = "tier-free-shipping"
+type = "function"
+description = "Free shipping for Platinum and Black members (reads the app-owned customer membership metafield)."
+
+  [[extensions.targeting]]
+  target = "cart.lines.discounts.generate.run"
+  input_query = "src/cart_lines_discounts_generate_run.graphql"
+  export = "cart-lines-discounts-generate-run"
+
+  [[extensions.targeting]]
+  target = "cart.delivery-options.discounts.generate.run"
+  input_query = "src/cart_delivery_options_discounts_generate_run.graphql"
+  export = "cart-delivery-options-discounts-generate-run"
+
+  [extensions.build]
+  command = ""
+  path = "dist/function.wasm"

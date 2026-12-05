@@ -1,0 +1,8 @@
+{
+  "name": "members-dashboard",
+  "private": true,
+  "dependencies": {
+    "@shopify/ui-extensions": "2026.10.x",
+    "preact": "^10.26.0"
+  }
+}

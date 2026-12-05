@@ -1,0 +1,11 @@
+query DeliveryInput {
+  discount { discountClasses }
+  cart {
+    buyerIdentity {
+      customer {
+        membership: metafield(namespace: "$app", key: "membership") { jsonValue }
+      }
+    }
+    deliveryGroups { id }
+  }
+}

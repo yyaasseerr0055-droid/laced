@@ -14,6 +14,8 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     ".open-next/**",
     ".wrangler/**",
+    // Separate Cloudflare Worker with its own toolchain
+    "members-club/**",
   ]),
 ]);
 

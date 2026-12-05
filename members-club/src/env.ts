@@ -1,0 +1,19 @@
+export interface Env {
+  // Plain settings (wrangler.jsonc "vars")
+  SUPABASE_URL: string;
+  SUPABASE_PUBLISHABLE_KEY: string;   // used only by the admin login page (browser-safe key)
+  SHOPIFY_SHOP: string;                // your-store.myshopify.com
+  SHOPIFY_CLIENT_ID: string;           // app client id (not secret)
+  OWNER_EMAIL: string;                 // always has the "owner" role in the admin panel
+  PUBLIC_STORE_URL?: string;           // https://laced... (links in the dashboard)
+
+  // Secrets (wrangler secret put …) — never in code or in the browser
+  SUPABASE_SERVICE_ROLE_KEY: string;
+  SHOPIFY_CLIENT_SECRET: string;       // signs webhooks, app proxy requests, session tokens
+  SHOPIFY_ADMIN_TOKEN?: string;        // optional: static token from an older custom app
+  DELIVERY_HOOK_SECRET: string;        // shared with the Delivery Manager
+  PROXY_CSRF_SECRET: string;           // random string, protects dashboard actions
+
+  // Optional Cloudflare rate limiter binding
+  RATE_LIMITER?: { limit(opts: { key: string }): Promise<{ success: boolean }> };
+}

@@ -1,0 +1,3 @@
+query CartLinesInput {
+  discount { discountClasses }
+}

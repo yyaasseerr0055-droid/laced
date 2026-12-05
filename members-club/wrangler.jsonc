@@ -1,0 +1,22 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "laced-members-club",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "keep_vars": true,
+  "vars": {
+    "SUPABASE_URL": "https://hjxeticcovajjcunfhpm.supabase.co",
+    "SUPABASE_PUBLISHABLE_KEY": "REPLACE_WITH_PUBLISHABLE_KEY",
+    "SHOPIFY_SHOP": "REPLACE_WITH_STORE.myshopify.com",
+    "SHOPIFY_CLIENT_ID": "REPLACE_WITH_CLIENT_ID",
+    "OWNER_EMAIL": "yyaasseerr0055@gmail.com"
+  },
+  // Every 5 minutes: delivery outbox safety-net, credit due cashback, expire codes, sync tiers to Shopify.
+  "triggers": { "crons": ["*/5 * * * *"] },
+  "ratelimits": [
+    { "name": "RATE_LIMITER", "namespace_id": "4201", "simple": { "limit": 60, "period": 60 } }
+  ],
+  "observability": { "enabled": true }
+}
