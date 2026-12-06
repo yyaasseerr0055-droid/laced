@@ -2,7 +2,8 @@ export interface Env {
   // Plain settings (wrangler.jsonc "vars")
   SUPABASE_URL: string;
   SUPABASE_PUBLISHABLE_KEY: string;   // used only by the admin login page (browser-safe key)
-  SHOPIFY_SHOP: string;                // your-store.myshopify.com
+  SHOPIFY_SHOP: string;                // your-store.myshopify.com (used for API calls)
+  SHOPIFY_SHOP_ALIASES?: string;       // other .myshopify.com names of the same store, comma-separated
   SHOPIFY_CLIENT_ID: string;           // app client id (not secret)
   OWNER_EMAIL: string;                 // always has the "owner" role in the admin panel
   PUBLIC_STORE_URL?: string;           // https://laced... (links in the dashboard)

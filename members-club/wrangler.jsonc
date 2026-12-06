@@ -8,9 +8,10 @@
   "keep_vars": true,
   "vars": {
     "SUPABASE_URL": "https://hjxeticcovajjcunfhpm.supabase.co",
-    "SUPABASE_PUBLISHABLE_KEY": "REPLACE_WITH_PUBLISHABLE_KEY",
-    "SHOPIFY_SHOP": "REPLACE_WITH_STORE.myshopify.com",
-    "SHOPIFY_CLIENT_ID": "REPLACE_WITH_CLIENT_ID",
+    "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_ngCEGG6UEK5QQ5t_uCYQJQ_68gWijhR",
+    "SHOPIFY_SHOP": "laced-cai.myshopify.com",
+    "SHOPIFY_SHOP_ALIASES": "dxgck7-gj.myshopify.com",
+    "SHOPIFY_CLIENT_ID": "d349695befbcd1bc18f47cabb34bd43c",
     "OWNER_EMAIL": "yyaasseerr0055@gmail.com"
   },
   // Every 5 minutes: delivery outbox safety-net, credit due cashback, expire codes, sync tiers to Shopify.

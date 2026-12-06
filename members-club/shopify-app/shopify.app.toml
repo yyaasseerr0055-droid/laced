@@ -1,7 +1,7 @@
 # LACED Members Club — Shopify app configuration (deploy with: shopify app deploy)
 # Replace the two REPLACE_ values, then run `shopify app config link` once to attach it to the
 # app you created in the Shopify Dev Dashboard.
-client_id = "REPLACE_WITH_CLIENT_ID"
+client_id = "d349695befbcd1bc18f47cabb34bd43c"
 name = "LACED Members Club"
 application_url = "https://REPLACE_WITH_WORKER_HOST/admin"
 embedded = false

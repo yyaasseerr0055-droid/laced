@@ -37,7 +37,7 @@ export async function verifyAppProxy(
  * Returns the numeric customer id from `sub` when valid.
  */
 export async function verifySessionToken(
-  token: string, opts: { secret: string; clientId: string; shop: string; nowSeconds?: number },
+  token: string, opts: { secret: string; clientId: string; shop: string | string[]; nowSeconds?: number },
 ): Promise<{ customerId: number } | null> {
   const parts = token.split(".");
   if (parts.length !== 3 || !opts.secret) return null;
@@ -60,7 +60,8 @@ export async function verifySessionToken(
   const aud = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
   if (!aud.includes(opts.clientId)) return null;
   const dest = String(claims.dest ?? "").replace(/^https?:\/\//, "").replace(/\/$/, "");
-  if (dest !== opts.shop) return null;
+  const shops = (Array.isArray(opts.shop) ? opts.shop : [opts.shop]).map((s) => s.toLowerCase());
+  if (!shops.includes(dest.toLowerCase())) return null;
   const m = /^gid:\/\/shopify\/Customer\/(\d+)$/.exec(String(claims.sub ?? ""));
   if (!m) return null;
   return { customerId: Number(m[1]) };

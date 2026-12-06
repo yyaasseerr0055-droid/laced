@@ -18,6 +18,12 @@ export type AppDeps = {
 };
 
 type Role = "owner" | "manager" | "viewer";
+
+/** A store can have more than one .myshopify.com name; accept all configured ones. */
+export function shopNames(env: Env): string[] {
+  return [env.SHOPIFY_SHOP, ...(env.SHOPIFY_SHOP_ALIASES ?? "").split(",")]
+    .map((s) => s.trim().toLowerCase()).filter(Boolean);
+}
 const RANK: Record<Role, number> = { viewer: 1, manager: 2, owner: 3 };
 
 type HonoEnv = { Bindings: Env; Variables: { customerId: number; admin: { id: string; email: string; role: Role } } };
@@ -50,7 +56,7 @@ export function buildApp(deps: AppDeps) {
       return json(c, { error: "invalid_signature" }, 401);
     }
     const shop = c.req.header("x-shopify-shop-domain");
-    if (shop && shop !== c.env.SHOPIFY_SHOP) return json(c, { error: "unknown_shop" }, 401);
+    if (shop && !shopNames(c.env).includes(shop.toLowerCase())) return json(c, { error: "unknown_shop" }, 401);
     const topic = c.req.header("x-shopify-topic") ?? "";
     const eventId = c.req.header("x-shopify-event-id") ?? c.req.header("x-shopify-webhook-id") ?? "";
     if (!topic || !eventId) return json(c, { error: "missing_headers" }, 400);
@@ -100,7 +106,7 @@ export function buildApp(deps: AppDeps) {
     const auth = c.req.header("authorization") ?? "";
     const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
     const v = token ? await verifySessionToken(token, {
-      secret: c.env.SHOPIFY_CLIENT_SECRET, clientId: c.env.SHOPIFY_CLIENT_ID, shop: c.env.SHOPIFY_SHOP,
+      secret: c.env.SHOPIFY_CLIENT_SECRET, clientId: c.env.SHOPIFY_CLIENT_ID, shop: shopNames(c.env),
       nowSeconds: Math.floor(now() / 1000),
     }) : null;
     if (!v) return json(c, { error: "unauthorized" }, 401);
@@ -126,7 +132,7 @@ export function buildApp(deps: AppDeps) {
   }
   proxy.use("*", async (c, next) => {
     const v = await verifyAppProxy(new URL(c.req.url), c.env.SHOPIFY_CLIENT_SECRET, Math.floor(now() / 1000));
-    if (!v.ok || (v.shop && v.shop !== c.env.SHOPIFY_SHOP)) return c.text("Invalid signature", 401);
+    if (!v.ok || (v.shop && !shopNames(c.env).includes(v.shop.toLowerCase()))) return c.text("Invalid signature", 401);
     if (v.customerId === null) {
       if (c.req.method === "GET" && !c.req.path.includes("/api/")) {
         return c.body(dashboardLiquid({ loggedIn: false }), 200, { "Content-Type": "application/liquid" });

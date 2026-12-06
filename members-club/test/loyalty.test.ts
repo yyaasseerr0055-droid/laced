@@ -384,6 +384,8 @@ describe("Access control", () => {
     expect(forged.status).toBe(401);
     const expired = await api.request("/api/customer/wallet", { headers: { Authorization: `Bearer ${await sessionToken(2002, { exp: 1 })}` } });
     expect(expired.status).toBe(401);
+    const alias = await api.request("/api/customer/wallet", { headers: { Authorization: `Bearer ${await sessionToken(1001, { dest: "https://laced-alias.myshopify.com" })}` } });
+    expect(alias.status).toBe(200);
     const otherShop = await api.request("/api/customer/wallet", { headers: { Authorization: `Bearer ${await sessionToken(2002, { dest: "https://evil.myshopify.com" })}` } });
     expect(otherShop.status).toBe(401);
     // Customer 1001 cannot cancel customer 2002's code
