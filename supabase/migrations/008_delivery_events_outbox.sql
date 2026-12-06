@@ -25,8 +25,9 @@ create table public.delivery_events_outbox (
 );
 create index delivery_events_outbox_pending_idx on public.delivery_events_outbox (id) where dispatched_at is null;
 
+-- security definer: writing the outbox never depends on which role changed the order.
 create function public.enqueue_delivery_event() returns trigger
-language plpgsql set search_path = public as $$
+language plpgsql security definer set search_path = public as $$
 declare v_type text;
 begin
   if tg_op = 'UPDATE'

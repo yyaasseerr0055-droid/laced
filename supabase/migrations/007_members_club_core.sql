@@ -292,7 +292,7 @@ language sql stable set search_path = public as $$
 $$;
 
 create function public.loyalty_name_key(p_name text) returns text
-language sql immutable as $$
+language sql immutable set search_path = '' as $$
   select nullif(upper(regexp_replace(coalesce(p_name, ''), '[\s#]', '', 'g')), '')
 $$;
 
@@ -606,7 +606,7 @@ end $$;
 -- ---------------------------------------------------------------------------
 
 create function public.loyalty_dm_delivery_status(p_status text) returns text
-language sql immutable as $$
+language sql immutable set search_path = '' as $$
   select case p_status when 'delivered' then 'delivered' when 'failed' then 'failed'
                        when 'returned' then 'returned' else 'pending' end
 $$;

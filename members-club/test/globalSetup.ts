@@ -13,7 +13,11 @@ const SUPABASE_STUBS = `
   create schema storage;
   create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
   create function public.rls_auto_enable() returns void language sql as 'select 1';
-  grant usage on schema public to service_role;
+  grant usage on schema public to anon, authenticated, service_role;
+  -- Supabase grants these by default on everything created in public:
+  alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+  alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
+  alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
 `;
 
 export async function setup() {

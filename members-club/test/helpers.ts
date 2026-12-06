@@ -18,6 +18,8 @@ export async function freshDatabase() {
   await admin.query(`create database ${name} template laced_template`);
   await admin.end();
   const pool = new pg.Pool({ host: "127.0.0.1", port: PORT, user: "postgres", password: "postgres", database: name, max: 10 });
+  // Run everything as Supabase's service_role (what the live apps use), not as superuser.
+  pool.on("connect", (c) => { c.query("set role service_role"); });
   return { pool, db: new PgDb(pool), close: () => pool.end() };
 }
 

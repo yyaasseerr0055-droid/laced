@@ -489,16 +489,22 @@ describe("Migrations", () => {
     const { readMigration } = await import("./helpers");
     const dm = await dmOrder(db, "#77");
     await deliveredPaidOrder({ items: 1000 });
-    await db.q(readMigration("rollback/008_delivery_events_outbox.down.sql"));
-    await db.q(readMigration("rollback/007_members_club_core.down.sql"));
+    // Migrations run as the database owner (as in the Supabase SQL editor), the app as service_role.
+    const owner = await db.pool.connect();
+    await owner.query("reset role");
+    const asOwner = (sql: string) => owner.query(sql);
+    await asOwner(readMigration("rollback/008_delivery_events_outbox.down.sql"));
+    await asOwner(readMigration("rollback/007_members_club_core.down.sql"));
     const left = await db.q(`select count(*)::int n from pg_proc where proname like 'loyalty\\_%'`);
     expect(left[0].n).toBe(0);
     expect((await db.q(`select to_regclass('public.loyalty_ledger') t`))[0].t).toBeNull();
     expect((await db.q(`select count(*)::int n from public.orders where id = $1`, [dm.id]))[0].n).toBe(1);
     // Courier flow still works after rollback.
     await dmStatus(db, dm.id, "out_for_delivery", { courierId: dm.courierId });
-    await db.q(readMigration("migrations/007_members_club_core.sql"));
-    await db.q(readMigration("migrations/008_delivery_events_outbox.sql"));
+    await asOwner(readMigration("migrations/007_members_club_core.sql"));
+    await asOwner(readMigration("migrations/008_delivery_events_outbox.sql"));
+    await asOwner("set role service_role");
+    owner.release();
     expect((await db.q(`select count(*)::int n from public.loyalty_tiers`))[0].n).toBe(4);
   });
 });
