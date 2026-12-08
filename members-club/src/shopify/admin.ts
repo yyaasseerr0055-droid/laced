@@ -35,7 +35,8 @@ export class ShopifyAdmin implements ShopifyApi {
 
   // Call fetch unbound: Cloudflare Workers throws "Illegal invocation" if global fetch gets another `this`.
   private fetch(input: string, init?: RequestInit) {
-    return this.cfg.fetchImpl ? this.cfg.fetchImpl(input, init) : globalThis.fetch(input, init);
+    const f = this.cfg.fetchImpl ?? globalThis.fetch;
+    return f(input, init);
   }
 
   private async token(): Promise<string> {
