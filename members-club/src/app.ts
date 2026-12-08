@@ -6,8 +6,9 @@ import { verifyAppProxy, verifySessionToken, verifyWebhook } from "./shopify/ver
 import { verifyDelivery } from "./deliverySignature";
 import { hmacSha256, safeEqual, toHex } from "./crypto";
 import { cancelRedemption, createRedemption, processDeliveryEvent, processShopifyWebhook, type Deps } from "./services";
-import { dashboardLiquid } from "./ui/dashboard";
+import { dashboardLiquid, type PublicProgram } from "./ui/dashboard";
 import { adminHtml } from "./ui/admin";
+import { makeMemberToken, verifyMemberToken, waNumber, walletMessage } from "./memberLink";
 
 export type AppDeps = {
   db: Db;
@@ -134,20 +135,27 @@ export function buildApp(deps: AppDeps) {
   proxy.use("*", async (c, next) => {
     const v = await verifyAppProxy(new URL(c.req.url), c.env.SHOPIFY_CLIENT_SECRET, Math.floor(now() / 1000));
     if (!v.ok || (v.shop && !shopNames(c.env).includes(v.shop.toLowerCase()))) return c.text("Invalid signature", 401);
-    if (v.customerId === null) {
+    let customerId = v.customerId;
+    if (customerId === null) {
+      // Personal WhatsApp link (?t=...) opens the wallet without signing in.
+      customerId = await verifyMemberToken(c.env.PROXY_CSRF_SECRET, new URL(c.req.url).searchParams.get("t"), Math.floor(now() / 1000));
+    }
+    if (customerId === null) {
       if (c.req.method === "GET" && !c.req.path.includes("/api/")) {
-        return c.body(dashboardLiquid({ loggedIn: false }), 200, { "Content-Type": "application/liquid" });
+        const program = await deps.db.rpc<PublicProgram>("loyalty_public_program").catch(() => null);
+        return c.body(dashboardLiquid({ loggedIn: false, program }), 200, { "Content-Type": "application/liquid", "Cache-Control": "no-store" });
       }
       return json(c, { error: "login_required" }, 401);
     }
-    if (await limited(c, `cust:${v.customerId}`)) return json(c, { error: "rate_limited" }, 429);
-    c.set("customerId", v.customerId);
+    if (await limited(c, `cust:${customerId}`)) return json(c, { error: "rate_limited" }, 429);
+    c.set("customerId", customerId);
     await next();
   });
   proxy.get("/", async (c) => {
     const exp = Math.floor(now() / 1000) + 3600;
     const token = `${exp}.${await csrfFor(c.env.PROXY_CSRF_SECRET, c.get("customerId"), exp)}`;
-    return c.body(dashboardLiquid({ loggedIn: true, csrf: token }), 200, {
+    const program = await deps.db.rpc<PublicProgram>("loyalty_public_program").catch(() => null);
+    return c.body(dashboardLiquid({ loggedIn: true, csrf: token, program }), 200, {
       "Content-Type": "application/liquid", "Cache-Control": "no-store",
     });
   });
@@ -266,6 +274,26 @@ export function buildApp(deps: AppDeps) {
     return json(c, await deps.db.rpc("loyalty_admin_set_admin", {
       p_email: b.email, p_role: b.role, p_actor_email: c.get("admin").email, p_actor_id: c.get("admin").id,
     }));
+  });
+  async function linkFor(c: Context<HonoEnv>, acct: { shopify_customer_id: number; first_name: string | null; phone: string | null; ledger_balance_minor: number }, order?: { order_name?: string | null; cashback_credited_minor?: number }) {
+    const store = (c.env.PUBLIC_STORE_URL || `https://${c.env.SHOPIFY_SHOP}`).replace(/\/$/, "");
+    const url = `${store}/apps/members?t=${await makeMemberToken(c.env.PROXY_CSRF_SECRET, Number(acct.shopify_customer_id), 30, Math.floor(now() / 1000))}`;
+    const message = walletMessage({ firstName: acct.first_name, orderName: order?.order_name, earnedMinor: order?.cashback_credited_minor, balanceMinor: Number(acct.ledger_balance_minor), url });
+    const wa = waNumber(acct.phone);
+    return { url, message, whatsapp_url: wa ? `https://wa.me/${wa}?text=${encodeURIComponent(message)}` : null };
+  }
+  admin.get("/customers/:id/link", async (c) => {
+    if (!need(c, "manager")) return forbidden(c);
+    const d = await deps.db.rpc<{ account?: { shopify_customer_id: number; first_name: string | null; phone: string | null; ledger_balance_minor: number } } | null>(
+      "loyalty_admin_customer", { p_account: c.req.param("id") });
+    if (!d?.account) return json(c, { error: "not found" }, 404);
+    return json(c, await linkFor(c, d.account));
+  });
+  admin.get("/recent-credits", async (c) => {
+    if (!need(c, "manager")) return forbidden(c);
+    const rows = await deps.db.rpc<{ shopify_customer_id: number; first_name: string | null; phone: string | null; ledger_balance_minor: number; order_name: string; cashback_credited_minor: number }[]>(
+      "loyalty_admin_recent_credits", { p_days: Number(c.req.query("days") ?? 14) || 14 });
+    return json(c, await Promise.all(rows.map(async (r) => ({ ...r, ...(await linkFor(c, r, r)) }))));
   });
   admin.get("/reconcile", async (c) => json(c, await deps.db.rpc("loyalty_reconcile")));
   app.route("/admin/api", admin);

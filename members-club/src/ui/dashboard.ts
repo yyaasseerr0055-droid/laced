@@ -1,15 +1,64 @@
 // MY LACED MEMBERSHIP — rendered inside the store theme through the Shopify app proxy (/apps/members).
 // All customer data is loaded from the signed API and inserted with textContent (never innerHTML).
 
-export function dashboardLiquid(opts: { loggedIn: boolean; csrf?: string }): string {
+export type PublicProgram = {
+  tiers: { code: string; name: string; threshold_minor: number; cashback_bps: number; free_shipping: boolean }[];
+  min_minor: number; cap_bps: number; expiry_hours: number; enabled: boolean;
+};
+
+const esc = (s: string) => s.replace(/[&"<>']/g, (ch) => ({ "&": "&amp;", '"': "&quot;", "<": "&lt;", ">": "&gt;", "'": "&#39;" })[ch]!);
+const egp = (minor: number) => {
+  const a = Math.abs(minor), c = a % 100;
+  return `EGP ${Math.floor(a / 100).toLocaleString("en-US")}${c ? "." + String(c).padStart(2, "0") : ""}`;
+};
+const pct = (bps: number) => `${bps % 100 ? (bps / 100).toFixed(2) : bps / 100}%`;
+
+/** "How it works", tiers and FAQ — shown to everyone, signed in or not. */
+function explainer(p: PublicProgram | null | undefined, opts: { showSignIn: boolean }) {
+  const tiers = p?.tiers?.length ? p.tiers : [
+    { code: "silver", name: "Silver", threshold_minor: 0, cashback_bps: 500, free_shipping: false },
+    { code: "gold", name: "Gold", threshold_minor: 500000, cashback_bps: 600, free_shipping: false },
+    { code: "platinum", name: "Platinum", threshold_minor: 1500000, cashback_bps: 700, free_shipping: false },
+    { code: "black", name: "Black", threshold_minor: 3000000, cashback_bps: 800, free_shipping: false },
+  ];
+  const base = tiers[0];
+  const min = p?.min_minor ?? 10000, cap = p?.cap_bps ?? 1000;
+  const example = Math.floor((500000 * base.cashback_bps) / 10000);
+  const rows = tiers.map((t, i) => `<tr><td><span class="lmc-dot lmc-dot-${i}"></span>${esc(t.name)}</td>
+      <td>${t.threshold_minor ? "From " + esc(egp(t.threshold_minor)) : "Your first order"}</td>
+      <td class="lmc-strong">${esc(pct(t.cashback_bps))}</td></tr>`).join("");
+  const faq: [string, string][] = [
+    ["Do I need to sign up?", "No. Every LACED order counts automatically — your LACED Cash is saved to the phone number or email you order with."],
+    ["When do I get my LACED Cash?", `As soon as your order is delivered and paid. We'll send you a WhatsApp message with your balance and a personal link.`],
+    ["How do I use it?", `Open your link (or this page), choose an amount from ${esc(egp(min))}, and you get a one-time code to paste at checkout. It can cover up to ${esc(pct(cap))} of an order.`],
+    ["Does it expire? Can my level go down?", "Your level is for life — it never drops because of time. Codes you create are valid for " + (p?.expiry_hours ?? 48) + " hours; unused codes go straight back to your balance."],
+    ["Anything else?", "LACED Cash isn't cash and can't be withdrawn, and it can't be combined with promo codes. Returned or refunded items reduce the LACED Cash earned on them."],
+  ];
+  return `<section class="lmc-how">
+  <p class="lmc-label lmc-center">How it works</p>
+  <h2 class="lmc-h2 lmc-center">Real money back. No points. No sign-up.</h2>
+  <ol class="lmc-steps">
+    <li><span>1</span><div><b>Order as usual</b><p>Shop LACED like you always do — cash on delivery is fine.</p></div></li>
+    <li><span>2</span><div><b>Get it delivered</b><p>Once your order is delivered and paid, ${esc(pct(base.cashback_bps))} or more comes back to you as LACED Cash.</p></div></li>
+    <li><span>3</span><div><b>Spend it next time</b><p>1 LACED Cash = 1 EGP off your next order. Example: a ${esc(egp(500000))} order earns ${esc(egp(example))}.</p></div></li>
+  </ol>
+  <p class="lmc-label" style="margin-top:34px">The more you shop, the more you earn</p>
+  <table class="lmc-tiers"><thead><tr><th>Level</th><th>Unlocks at (lifetime)</th><th>Back on every order</th></tr></thead><tbody>${rows}</tbody></table>
+  <p class="lmc-note">Levels are based on everything you've ever spent at LACED and never expire.</p>
+  ${opts.showSignIn ? `<div class="lmc-center" style="margin:28px 0 6px"><a class="lmc-btn" href="/account/login?return_url=/apps/members">See my balance</a><p class="lmc-note">Already ordered? Sign in with the email you used — or open the link we sent you on WhatsApp.</p></div>` : ""}
+  <p class="lmc-label" style="margin-top:34px">Questions</p>
+  <div class="lmc-faq">${faq.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${a}</p></details>`).join("")}</div>
+</section>`;
+}
+
+export function dashboardLiquid(opts: { loggedIn: boolean; csrf?: string; program?: PublicProgram | null }): string {
   if (!opts.loggedIn) {
     return `{% raw %}${STYLE}
 <div class="lmc"><section class="lmc-hero lmc-center">
   <p class="lmc-eyebrow">LACED MEMBERS CLUB</p>
   <h1 class="lmc-display">Every pair pays you back.</h1>
-  <p class="lmc-lead">Earn LACED Cash — real EGP store credit — on every delivered order. Sign in to see your membership.</p>
-  <a class="lmc-btn" href="/account/login?return_url=/apps/members">Sign in</a>
-</section></div>{% endraw %}`;
+  <p class="lmc-lead">Get money back on every LACED order as LACED Cash — real EGP to spend on your next pair. It's automatic: nothing to sign up for.</p>
+</section>${explainer(opts.program, { showSignIn: true })}</div>{% endraw %}`;
   }
   return `{% raw %}${STYLE}
 <div class="lmc" id="lmc" data-csrf="${escapeAttr(opts.csrf ?? "")}">
@@ -73,6 +122,7 @@ export function dashboardLiquid(opts: { loggedIn: boolean; csrf?: string }): str
       <ul class="lmc-tx" data-f="tx"></ul>
       <p class="lmc-note" data-f="txEmpty" hidden>No activity yet. Your first delivered order starts your LACED Cash.</p>
     </section>
+    ${explainer(opts.program, { showSignIn: false })}
   </div>
 </div>
 <script>${SCRIPT}</script>{% endraw %}`;
@@ -122,12 +172,28 @@ const STYLE = `<link rel="preconnect" href="https://fonts.googleapis.com"><link 
 .lmc-tx .neg{color:var(--mute)}
 .lmc-skel{height:16px;background:linear-gradient(90deg,#eee8db,#f6f1e6,#eee8db);background-size:200% 100%;animation:lmcs 1.4s infinite;border-radius:6px;margin:14px auto}
 @keyframes lmcs{to{background-position:-200% 0}}
+.lmc-h2{font-family:"Cormorant Garamond",Georgia,serif;font-weight:500;font-size:30px;line-height:1.15;margin:4px 0 22px}
+.lmc-how{border-top:1px solid var(--line);margin-top:34px;padding-top:30px}
+.lmc-steps{list-style:none;margin:0;padding:0;display:grid;gap:16px}
+.lmc-steps li{display:flex;gap:14px;align-items:flex-start;background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px}
+.lmc-steps span{flex:0 0 30px;height:30px;border-radius:50%;background:var(--ink);color:var(--gold-soft);display:flex;align-items:center;justify-content:center;font-family:"Cormorant Garamond",Georgia,serif;font-size:17px}
+.lmc-steps b{display:block;font-size:15px;margin-top:4px}.lmc-steps p{margin:4px 0 0;color:var(--mute);font-size:14px}
+.lmc-tiers{width:100%;border-collapse:collapse;font-size:14px;background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.lmc-tiers th{font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--mute);text-align:left;padding:12px;border-bottom:1px solid var(--line);font-weight:600}
+.lmc-tiers td{padding:13px 12px;border-bottom:1px solid var(--line)}.lmc-tiers tr:last-child td{border-bottom:0}
+.lmc-strong{font-weight:600}.lmc-tiers td:first-child{white-space:nowrap}
+.lmc-dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px;vertical-align:middle}
+.lmc-dot-0{background:#c9c9c9}.lmc-dot-1{background:#c8a85a}.lmc-dot-2{background:#9aa3ab}.lmc-dot-3{background:#0b0b0b}
+.lmc-faq details{border-bottom:1px solid var(--line);padding:14px 0}.lmc-faq summary{cursor:pointer;font-weight:500;list-style:none}
+.lmc-faq summary::after{content:"+";float:right;color:var(--mute)}.lmc-faq details[open] summary::after{content:"–"}
+.lmc-faq p{color:var(--mute);margin:8px 0 0;font-size:14px}
 @media(min-width:640px){.lmc-display{font-size:54px}.lmc-amount{font-size:64px}.lmc-card{max-width:440px;margin:0 auto}}
 </style>`;
 
 const SCRIPT = String.raw`(function(){
 var root=document.getElementById('lmc');if(!root)return;
 var base=location.pathname.replace(/\/+$/,'');var csrf=root.getAttribute('data-csrf');var data=null;
+var tk=new URLSearchParams(location.search).get('t');function api(p){return base+p+(tk?'?t='+encodeURIComponent(tk):'')}
 function $(id){return document.getElementById(id)}
 function f(n){return root.querySelector('[data-f="'+n+'"]')}
 function set(n,t){var e=f(n);if(e)e.textContent=t}
@@ -136,7 +202,7 @@ function pct(b){b=Number(b)||0;return (b%100?(b/100).toFixed(2):String(b/100))+'
 function date(s){try{return new Date(s).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})}catch(e){return ''}}
 var LABEL={cashback_earned:'Cashback earned',cashback_reversed:'Refund reversal',redemption:'LACED Cash used',redemption_restored:'LACED Cash returned',adjustment_credit:'Adjustment',adjustment_debit:'Adjustment'};
 function load(){ $('lmc-loading').hidden=false;$('lmc-error').hidden=true;$('lmc-app').hidden=true;
-  fetch(base+'/api/wallet',{credentials:'same-origin',headers:{Accept:'application/json'}}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(d){data=d;render()}).catch(function(){ $('lmc-loading').hidden=true;$('lmc-error').hidden=false })}
+  fetch(api('/api/wallet'),{credentials:'same-origin',headers:{Accept:'application/json'}}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(d){data=d;render()}).catch(function(){ $('lmc-loading').hidden=true;$('lmc-error').hidden=false })}
 function render(){var d=data;$('lmc-loading').hidden=true;$('lmc-app').hidden=false;
   var name=[d.first_name,d.last_name].filter(Boolean).join(' ')||'LACED Member';
   set('name',name);set('tierTitle',(d.tier.name||'').toUpperCase()+' MEMBER');set('rate',pct(d.tier.cashback_bps));
@@ -146,7 +212,7 @@ function render(){var d=data;$('lmc-loading').hidden=true;$('lmc-app').hidden=fa
   set('pending',egp(d.pending_minor));set('earned',egp(d.total_earned_minor));set('redeemed',egp(d.total_redeemed_minor));
   var min=Number(d.rules&&d.rules.min_minor)||10000,cap=Number(d.rules&&d.rules.cap_bps)||1000;
   var open=d.open_redemption;$('lmc-code').hidden=!open;$('lmc-redeem').hidden=true;set('redeemLocked','');
-  if(open){set('code',open.code);set('codeInfo','Worth '+egp(open.amount_minor)+' on an order of '+egp(open.min_subtotal_minor)+' or more. Valid until '+date(open.expires_at)+'. Use it at checkout while signed in.')}
+  if(open){set('code',open.code);set('codeInfo','Worth '+egp(open.amount_minor)+' on an order of '+egp(open.min_subtotal_minor)+' or more. Valid until '+date(open.expires_at)+'. Paste it in the discount box at checkout.')}
   else if(d.status==='suspended'){set('redeemLocked','Redemptions are paused on this membership. Please contact LACED.')}
   else if(d.available_minor>=min){$('lmc-redeem').hidden=false;var maxP=Math.floor(d.available_minor/100);
     set('redeemHint','From '+egp(min)+' up to '+egp(maxP*100)+'. LACED Cash can cover up to '+pct(cap)+' of your order and can\'t be combined with promo codes.')}
@@ -172,12 +238,12 @@ var ERR={below_minimum:'The minimum is ',insufficient_balance:'That is more than
 $('lmc-redeem').addEventListener('submit',function(e){e.preventDefault();var v=$('lmc-amt').value.trim();set('redeemErr','');
   if(!/^\d+$/.test(v)){set('redeemErr',ERR.whole_pounds_only);return}
   var btn=$('lmc-redeem-btn');btn.disabled=true;
-  fetch(base+'/api/redeem',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({amount_minor:Number(v)*100,csrf:csrf,idempotency_key:(crypto.randomUUID?crypto.randomUUID():String(Date.now()))})})
+  fetch(api('/api/redeem'),{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({amount_minor:Number(v)*100,csrf:csrf,idempotency_key:(crypto.randomUUID?crypto.randomUUID():String(Date.now()))})})
   .then(function(r){return r.json()}).then(function(r){btn.disabled=false;if(r.ok){load();return}
     var m=ERR[r.error]||'Something went wrong.';if(r.error==='below_minimum')m+=egp(r.detail&&r.detail.min_minor||10000)+'.';set('redeemErr',m)})
   .catch(function(){btn.disabled=false;set('redeemErr','Something went wrong.')})});
 $('lmc-copy').addEventListener('click',function(){var c=data&&data.open_redemption&&data.open_redemption.code;if(c&&navigator.clipboard)navigator.clipboard.writeText(c).then(function(){$('lmc-copy').textContent='Copied'})});
 $('lmc-cancel').addEventListener('click',function(){var c=data&&data.open_redemption&&data.open_redemption.code;if(!c)return;
-  fetch(base+'/api/cancel',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:c,csrf:csrf})}).then(load,load)});
+  fetch(api('/api/cancel'),{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:c,csrf:csrf})}).then(load,load)});
 $('lmc-retry').addEventListener('click',load);load();
 })();`;

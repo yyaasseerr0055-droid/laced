@@ -46,12 +46,12 @@ async function api(path,opt){opt=opt||{};var s=(await sb.auth.getSession()).data
 var main=document.getElementById('main');function clear(){main.textContent=''}
 function msg(text,ok){return h('div',{cls:'msg '+(ok?'s':'e'),text:text})}
 function can(role){var R={viewer:1,manager:2,owner:3};return R[me.role]>=R[role]}
-var TABS=[['overview','Overview'],['members','Members'],['orders','Order lookup'],['deliveries','Unmatched deliveries'],['settings','Programme settings']];
+var TABS=[['overview','Overview'],['notify','Notify on WhatsApp'],['members','Members'],['orders','Order lookup'],['deliveries','Unmatched deliveries'],['settings','Programme settings']];
 function nav(active){var n=document.getElementById('nav');n.textContent='';TABS.forEach(function(t){n.appendChild(h('button',{cls:t[0]===active?'on':'',text:t[1],on:{click:function(){go(t[0])}}}))})}
 function go(tab,arg){location.hash=tab+(arg?'/'+arg:'');}
 window.addEventListener('hashchange',route);
 function route(){var p=location.hash.slice(1).split('/');var tab=p[0]||'overview';nav(tab);clear();
-  var f={overview:overview,members:members,member:member,orders:orders,deliveries:deliveries,settings:settings}[tab]||overview;f(p[1]).catch(function(e){main.appendChild(msg(e.message))})}
+  var f={notify:notify,overview:overview,members:members,member:member,orders:orders,deliveries:deliveries,settings:settings}[tab]||overview;f(p[1]).catch(function(e){main.appendChild(msg(e.message))})}
 
 async function overview(){var d=await api('/overview');main.appendChild(h('h1',{text:'Overview'}));
   var t=function(k,v,c){return h('div',{cls:'tile'},h('p',{cls:'k',text:k}),h('p',{cls:'v '+(c||''),text:String(v)}))};
@@ -64,6 +64,16 @@ async function overview(){var d=await api('/overview');main.appendChild(h('h1',{
   main.appendChild(h('div',{cls:'scroll'},h('table',{},h('tr',{},['Month','Earned','Reversed','Redeemed','Adjustments','Net cost'].map(function(x){return h('th',{text:x})})),
     (d.monthly||[]).map(function(m){var net=(m.earned_minor||0)-(m.reversed_minor||0)+(m.adjustments_minor||0);return h('tr',{},h('td',{text:m.month}),h('td',{cls:'num',text:egp(m.earned_minor)}),h('td',{cls:'num',text:egp(m.reversed_minor)}),h('td',{cls:'num',text:egp(m.redeemed_minor)}),h('td',{cls:'num',text:egp(m.adjustments_minor)}),h('td',{cls:'num',text:egp(net)}))}))));
   var rec=await api('/reconcile');main.appendChild(h('p',{cls:rec.length?'warn':'muted',text:rec.length?('Ledger mismatch on '+rec.length+' account(s) — contact your developer.'):'Ledger check: all balances match the ledger.'}))}
+
+async function notify(){main.appendChild(h('h1',{text:'Notify on WhatsApp'}));
+  main.appendChild(h('p',{cls:'muted',text:'Customers who earned LACED Cash in the last 14 days. One tap opens WhatsApp with a ready message and their personal wallet link (no sign-in needed).'}));
+  if(!can('manager')){main.appendChild(msg('Only managers can send links.'));return}
+  var rows=await api('/recent-credits?days=14');if(!rows.length){main.appendChild(h('p',{text:'No new cashback yet. It appears here as soon as an order is delivered and paid.'}));return}
+  main.appendChild(h('div',{cls:'scroll'},h('table',{},h('tr',{},['Customer','Order','Earned','Balance',''].map(function(x){return h('th',{text:x})})),
+    rows.map(function(r){var sent=h('span',{cls:'muted'});return h('tr',{},h('td',{},h('b',{text:[r.first_name,r.last_name].filter(Boolean).join(' ')||'—'}),h('br'),h('span',{cls:'muted',text:r.phone||r.email||''})),
+      h('td',{text:r.order_name||''}),h('td',{cls:'num okc',text:egp(r.cashback_credited_minor)}),h('td',{cls:'num',text:egp(r.ledger_balance_minor)}),
+      h('td',{},r.whatsapp_url?h('a',{cls:'b',href:r.whatsapp_url,target:'_blank',rel:'noopener',style:'display:inline-block;text-decoration:none',text:'WhatsApp',on:{click:function(){sent.textContent=' opened'}}}):
+        h('button',{cls:'b g',text:'Copy message',on:{click:function(){navigator.clipboard.writeText(r.message);sent.textContent=' copied'}}}),sent))}))))}
 
 async function members(q){main.appendChild(h('h1',{text:'Members'}));var inp=h('input',{placeholder:'Search name, phone or email',value:q?decodeURIComponent(q):''});var out=h('div');
   main.appendChild(h('form',{cls:'row',on:{submit:function(e){e.preventDefault();go('members',encodeURIComponent(inp.value))}}},inp,h('button',{cls:'b',text:'Search'})));main.appendChild(out);
@@ -78,7 +88,10 @@ async function member(id){var d=await api('/customers/'+id);var a=d.account,w=d.
   if(a.tier_review_required)main.appendChild(msg('Tier review: a refund took lifetime spending below the '+a.tier_code+' threshold. Decide whether to keep or change the tier.'));
   var t=function(k,v){return h('div',{cls:'tile'},h('p',{cls:'k',text:k}),h('p',{cls:'v',text:v}))};
   main.appendChild(h('div',{cls:'grid'},t('Tier',w.tier.name+' · '+pct(w.tier.cashback_bps)),t('Available',egp(w.available_minor)),t('Ledger balance',egp(a.ledger_balance_minor)),t('Reserved',egp(w.reserved_minor)),t('Pending',egp(w.pending_minor)),t('Lifetime spending',egp(a.lifetime_spend_minor))));
-  if(can('manager')){var amt=h('input',{placeholder:'Amount in EGP, e.g. 150 or -150'}),why=h('input',{placeholder:'Reason (required)'}),box=h('div');
+  if(can('manager')){var lb=h('div');main.appendChild(h('div',{cls:'card'},h('p',{cls:'k',text:'Personal wallet link'}),h('p',{cls:'muted',text:'Opens their LACED Cash page without signing in. Valid 30 days.'}),
+      h('div',{cls:'row'},h('button',{cls:'b',text:'Send on WhatsApp',on:{click:async function(){lb.textContent='';try{var l=await api('/customers/'+id+'/link');if(l.whatsapp_url)window.open(l.whatsapp_url,'_blank','noopener');else{await navigator.clipboard.writeText(l.message);lb.appendChild(msg('No valid phone — message copied instead.',true))}}catch(err){lb.appendChild(msg(err.message))}}}}),
+        h('button',{cls:'b g',text:'Copy link',on:{click:async function(){lb.textContent='';try{var l=await api('/customers/'+id+'/link');await navigator.clipboard.writeText(l.url);lb.appendChild(msg('Link copied.',true))}catch(err){lb.appendChild(msg(err.message))}}}})),lb));
+    var amt=h('input',{placeholder:'Amount in EGP, e.g. 150 or -150'}),why=h('input',{placeholder:'Reason (required)'}),box=h('div');
     main.appendChild(h('div',{cls:'card'},h('p',{cls:'k',text:'Manual adjustment'}),h('form',{cls:'row',on:{submit:async function(e){e.preventDefault();box.textContent='';var m=toMinor(amt.value);if(!m){box.appendChild(msg('Enter an amount like 150 or -150'));return}
       if(!confirm((m>0?'Add ':'Deduct ')+egp(Math.abs(m))+'?'))return;try{await api('/customers/'+id+'/adjust',{method:'POST',body:{amount_minor:m,reason:why.value,idempotency_key:crypto.randomUUID()}});route()}catch(err){box.appendChild(msg(err.message))}}}},amt,why,h('button',{cls:'b',text:'Apply'})),box))}
   if(can('owner')){var prog=await api('/program');var sel=h('select',{},prog.tiers.map(function(x){var o=h('option',{value:x.code,text:x.name});if(x.code===a.tier_code)o.selected=true;return o}));var why2=h('input',{placeholder:'Reason (required)'}),box2=h('div');

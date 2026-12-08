@@ -116,3 +116,13 @@ describe("Shopify client", () => {
     expect(seen.every((t) => t === undefined)).toBe(true);
   });
 });
+
+describe("member links", () => {
+  it("formats Egyptian numbers for WhatsApp", async () => {
+    const { waNumber } = await import("../src/memberLink");
+    expect(waNumber("01012345678")).toBe("201012345678");
+    expect(waNumber("+20 101 234 5678")).toBe("201012345678");
+    expect(waNumber("1012345678")).toBe("201012345678");
+    expect(waNumber("abc")).toBeNull();
+  });
+});

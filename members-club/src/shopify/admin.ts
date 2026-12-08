@@ -100,7 +100,8 @@ export class ShopifyAdmin implements ShopifyApi {
           code: i.code,
           startsAt: new Date().toISOString(),
           endsAt: i.endsAt,
-          context: { customers: { add: [`gid://shopify/Customer/${i.customerId}`] } },
+          // Not locked to a login: guests can use it. The owner's wallet is charged whoever uses it.
+          context: { all: "ALL" },
           customerGets: {
             value: { discountAmount: { amount: minorToDecimal(i.amountMinor), appliesOnEachItem: false } },
             items: { all: true },

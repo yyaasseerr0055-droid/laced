@@ -521,3 +521,58 @@ describe("Webhook registration", () => {
     expect(shopify.hooks[0]).toBe("ORDERS_CREATE@https://mc.example.workers.dev/webhooks/shopify");
   });
 });
+
+describe("No-sign-in experience", () => {
+  async function proxyGet(path: string, extra: Record<string, string> = {}) {
+    const { hmacSha256, toHex } = await import("../src/crypto");
+    const params: Record<string, string> = { path_prefix: "/apps/members", shop: "laced-test.myshopify.com", timestamp: String(Math.floor(Date.now() / 1000)), ...extra };
+    const msg = Object.keys(params).sort().map((k) => `${k}=${params[k]}`).join("");
+    const sig = toHex(await hmacSha256("shpss_test_secret", msg));
+    return api.request(`${path}?${new URLSearchParams({ ...params, signature: sig })}`);
+  }
+
+  it("signed-out visitors see the full explainer with live tier rates", async () => {
+    await db.q(`update public.loyalty_tiers set cashback_bps = 550 where code = 'silver'`);
+    const res = await proxyGet("/proxy/");
+    const html = await res.text();
+    expect(res.status).toBe(200);
+    expect(html).toContain("No sign-up");
+    expect(html).toContain("5.50%");
+    expect(html).toContain("From EGP 30,000");
+  });
+
+  it("a personal WhatsApp link opens the wallet without signing in; tampered links don't", async () => {
+    await deliveredPaidOrder({ items: 2000, customerId: 1001 });
+    const { makeMemberToken } = await import("../src/memberLink");
+    const t = await makeMemberToken("csrf-secret", 1001);
+    const ok = await proxyGet("/proxy/api/wallet", { t });
+    expect(((await ok.json()) as Wallet).available_minor).toBe(10000);
+    const forged = t.replace(/^1001\./, "2002.");
+    expect((await proxyGet("/proxy/api/wallet", { t: forged })).status).toBe(401);
+    const expired = await makeMemberToken("csrf-secret", 1001, -1);
+    expect((await proxyGet("/proxy/api/wallet", { t: expired })).status).toBe(401);
+  });
+
+  it("admin gets a WhatsApp message with the personal link for recent cashback", async () => {
+    await db.q(`insert into public.loyalty_admins (email, role) values ('manager@laced.test','manager'), ('viewer@laced.test','viewer')`);
+    await deliveredPaidOrder({ items: 3000, customerId: 1001, name: "#1077" });
+    const r = await api.request("/admin/api/recent-credits", { headers: { Authorization: "Bearer token-manager" } });
+    const rows = (await r.json()) as { order_name: string; whatsapp_url: string; message: string; url: string }[];
+    expect(rows[0].order_name).toBe("#1077");
+    expect(rows[0].whatsapp_url).toMatch(/^https:\/\/wa\.me\/201000000001\?text=/);
+    expect(rows[0].message).toContain("EGP 150");
+    expect(rows[0].url).toMatch(/\/apps\/members\?t=1001\./);
+    expect((await api.request("/admin/api/recent-credits", { headers: { Authorization: "Bearer token-viewer" } })).status).toBe(403);
+  });
+
+  it("a code used by someone else still spends the owner's LACED Cash (no free money)", async () => {
+    const acct = await db.rpc<string>("loyalty_ensure_account", { p_customer_id: 1001 });
+    await db.rpc("loyalty_admin_adjust", { p_account: acct, p_amount_minor: 20000, p_reason: "test funding", p_actor_email: "t", p_actor_id: null, p_idempotency_key: "f1" });
+    await createRedemption(deps(), 1001, 10000, "share");
+    const code = shopify.created[0].code;
+    await sendWebhook(api.request, "orders/create", shopifyOrder({ items: 2000, discount: 100, customerId: 3003, codes: [{ code, amount: 100 }] }));
+    expect((await wallet(1001)).available_minor).toBe(10000);
+    const a = await db.q(`select action from public.loyalty_audit_logs where action = 'redemption_used_by_other_customer'`);
+    expect(a.length).toBe(1);
+  });
+});
