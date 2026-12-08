@@ -85,3 +85,17 @@ describe("storefront page", () => {
     expect(html.slice(9, -12)).not.toMatch(/\{\{|\{%/);
   });
 });
+
+describe("derived secrets", () => {
+  it("derive stable, distinct secrets from the service-role key; explicit values win", async () => {
+    const { withDerivedSecrets } = await import("../src/derivedSecrets");
+    const base = { SUPABASE_SERVICE_ROLE_KEY: "svc" } as never;
+    const a = await withDerivedSecrets(base);
+    const b = await withDerivedSecrets(base);
+    expect(a.DELIVERY_HOOK_SECRET).toMatch(/^[0-9a-f]{64}$/);
+    expect(a.DELIVERY_HOOK_SECRET).toBe(b.DELIVERY_HOOK_SECRET);
+    expect(a.DELIVERY_HOOK_SECRET).not.toBe(a.PROXY_CSRF_SECRET);
+    const c = await withDerivedSecrets({ SUPABASE_SERVICE_ROLE_KEY: "svc", DELIVERY_HOOK_SECRET: "x", PROXY_CSRF_SECRET: "y" } as never);
+    expect([c.DELIVERY_HOOK_SECRET, c.PROXY_CSRF_SECRET]).toEqual(["x", "y"]);
+  });
+});

@@ -12,8 +12,8 @@ export interface Env {
   SUPABASE_SERVICE_ROLE_KEY: string;
   SHOPIFY_CLIENT_SECRET: string;       // signs webhooks, app proxy requests, session tokens
   SHOPIFY_ADMIN_TOKEN?: string;        // optional: static token from an older custom app
-  DELIVERY_HOOK_SECRET: string;        // shared with the Delivery Manager
-  PROXY_CSRF_SECRET: string;           // random string, protects dashboard actions
+  DELIVERY_HOOK_SECRET: string;        // optional: derived from the service-role key when not set
+  PROXY_CSRF_SECRET: string;           // optional: derived from the service-role key when not set
 
   // Optional Cloudflare rate limiter binding
   RATE_LIMITER?: { limit(opts: { key: string }): Promise<{ success: boolean }> };

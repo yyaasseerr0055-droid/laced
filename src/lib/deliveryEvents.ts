@@ -19,9 +19,17 @@ async function sign(secret: string, body: string, t: number) {
   return Array.from(new Uint8Array(mac), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+async function hmacHex(key: string, msg: string) {
+  const k = await crypto.subtle.importKey("raw", enc.encode(key), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const mac = await crypto.subtle.sign("HMAC", k, enc.encode(msg));
+  return Array.from(new Uint8Array(mac), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 export async function pushDeliveryEvents(orderId: string): Promise<void> {
   const url = process.env.LOYALTY_HOOK_URL;
-  const secret = process.env.LOYALTY_HOOK_SECRET;
+  // Same derivation as the members-club Worker, so no extra secret has to be shared by hand.
+  const base = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const secret = process.env.LOYALTY_HOOK_SECRET || (base ? await hmacHex(base, "laced-members-club/delivery-hook/v1") : "");
   if (!bridgeEnabled() || !url || !secret) return;
   try {
     const { data } = await createServiceClient().rpc("pending_delivery_events_for_order", { p_order_id: orderId });

@@ -3,9 +3,10 @@ import { SupabaseDb, type Db } from "./db";
 import type { Env } from "./env";
 import { ShopifyAdmin } from "./shopify/admin";
 import { runScheduled } from "./services";
+import { withDerivedSecrets } from "./derivedSecrets";
 
 function deps(env: Env) {
-  const missing = ["SUPABASE_SERVICE_ROLE_KEY", "SHOPIFY_CLIENT_SECRET", "DELIVERY_HOOK_SECRET", "PROXY_CSRF_SECRET"]
+  const missing = ["SUPABASE_SERVICE_ROLE_KEY", "SHOPIFY_CLIENT_SECRET"]
     .filter((k) => !env[k as keyof Env]);
   // Start even when a secret is missing, so /health can report it instead of crashing every request.
   const db: SupabaseDb | Db = env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY
@@ -28,8 +29,9 @@ function deps(env: Env) {
 }
 
 export default {
-  fetch(request: Request, env: Env, ctx: ExecutionContext) {
-    return buildApp(deps(env)).fetch(request, env, ctx);
+  async fetch(request: Request, env: Env, ctx: ExecutionContext) {
+    const full = await withDerivedSecrets(env);
+    return buildApp(deps(full)).fetch(request, full, ctx);
   },
   async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
     const d = deps(env);
