@@ -14,9 +14,11 @@
     "SHOPIFY_CLIENT_ID": "d349695befbcd1bc18f47cabb34bd43c",
     "OWNER_EMAIL": "yyaasseerr0055@gmail.com",
     "PUBLIC_WORKER_URL": "https://laced-members-club.yyaasseerr0055.workers.dev",
-    "PUBLIC_STORE_URL": "https://laced-cai.myshopify.com"
+    "PUBLIC_STORE_URL": "https://laced-cai.myshopify.com",
+    "WHATSAPP_FROM": "+201554180456",
+    "WHATSAPP_WABA_ID": "510671505470900",
   },
-  // Every 5 minutes: delivery outbox safety-net, credit due cashback, expire codes, sync tiers to Shopify.
+  // Every 5 minutes: credit due cashback, expire codes and past-orders cash, send WhatsApp, sync tiers.
   "triggers": { "crons": ["*/5 * * * *"] },
   "ratelimits": [
     { "name": "RATE_LIMITER", "namespace_id": "4201", "simple": { "limit": 60, "period": 60 } }
