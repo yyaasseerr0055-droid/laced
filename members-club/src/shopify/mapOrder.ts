@@ -24,6 +24,8 @@ export type ShopifyOrderPayload = {
   discount_codes?: { code: string; amount?: string; type?: string }[];
   email?: string | null;
   phone?: string | null;
+  shipping_address?: { phone?: string | null } | null;
+  billing_address?: { phone?: string | null } | null;
   customer?: { id: number | string; email?: string | null; phone?: string | null; first_name?: string | null; last_name?: string | null } | null;
   fulfillment_status?: string | null;
   fulfillments?: { status?: string | null; shipment_status?: string | null }[];
@@ -114,7 +116,8 @@ export function mapShopifyOrder(o: ShopifyOrderPayload, s: EngineSettings = {}):
       ? {
           id: Number(c.id),
           email: c.email ?? o.email ?? null,
-          phone: c.phone ?? o.phone ?? null,
+          // Most COD customers only give a phone in the shipping address.
+          phone: c.phone || o.phone || o.shipping_address?.phone || o.billing_address?.phone || null,
           first_name: c.first_name ?? null,
           last_name: c.last_name ?? null,
         }

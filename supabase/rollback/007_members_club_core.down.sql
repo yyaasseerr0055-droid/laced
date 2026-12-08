@@ -10,5 +10,6 @@ do $$ declare f record; begin
 end $$;
 drop table if exists public.loyalty_audit_logs, public.loyalty_tier_history, public.loyalty_ledger,
   public.loyalty_redemptions, public.loyalty_dm_orders, public.loyalty_events, public.loyalty_orders,
-  public.loyalty_accounts, public.loyalty_settings, public.loyalty_tiers, public.loyalty_admins cascade;
+  public.loyalty_accounts, public.loyalty_settings, public.loyalty_tiers, public.loyalty_admins,
+  public.loyalty_notifications, public.loyalty_import_runs, public.loyalty_import_orders cascade;
 commit;

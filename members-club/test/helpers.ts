@@ -63,10 +63,27 @@ export class FakeShopify implements ShopifyApi {
     this.hooks.push(...created.map((t) => `${t}@${uri}`));
     return { created, existing: [] };
   }
+  past: ShopifyOrderPayload[] = [];
+  async listOrders(sinceIso: string, after: string | null, pageSize = 50) {
+    const list = this.past.filter((o) => String(o.created_at) >= sinceIso.slice(0, 10)).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
+    const start = after ? Number(after) : 0;
+    const end = start + Math.min(pageSize, 2); // tiny pages so paging is exercised
+    return { orders: list.slice(start, end), nextCursor: end < list.length ? String(end) : null };
+  }
   async fetchOrder(id: number) {
     const o = this.orders.get(id);
     if (!o) throw new Error("not found");
     return o;
+  }
+}
+
+export class FakeWhatsApp {
+  sent: { to: string; template: string; language: string; params: string[] }[] = [];
+  fail: string | null = null;
+  async send(to: string, template: string, language: string, params: string[]) {
+    if (this.fail) { const e = new Error(this.fail) as Error & { retry?: boolean }; e.retry = false; throw e; }
+    this.sent.push({ to, template, language, params });
+    return { id: `msg-${this.sent.length}` };
   }
 }
 
@@ -87,8 +104,8 @@ export const ADMINS: Record<string, { id: string; email: string }> = {
   "token-stranger": { id: "00000000-0000-0000-0000-000000000004", email: "stranger@laced.test" },
 };
 
-export function makeApp(db: Db, shopify: ShopifyApi | null) {
-  const app = buildApp({ db, shopify, authAdmin: async (t) => ADMINS[t] ?? null });
+export function makeApp(db: Db, shopify: ShopifyApi | null, whatsapp: FakeWhatsApp | null = null) {
+  const app = buildApp({ db, shopify, whatsapp, authAdmin: async (t) => ADMINS[t] ?? null });
   return { app, request: (path: string, init?: RequestInit) => app.request(path, init, ENV) };
 }
 
@@ -100,12 +117,13 @@ export function shopifyOrder(o: {
   taxesIncluded?: boolean; tax?: number;
   /** "fulfilled" = shipped; "delivered" = a fulfilment with shipment status delivered; "cancelled" = fulfilment cancelled */
   fulfilment?: "fulfilled" | "delivered" | "cancelled";
+  createdAt?: string; phone?: string | null;
 }): ShopifyOrderPayload {
   const id = o.id ?? orderSeq++;
   const egp = (n: number) => n.toFixed(2);
   const subtotal = o.items - (o.discount ?? 0);
   return {
-    id, name: o.name ?? `#${id}`, created_at: "2026-12-01T10:00:00Z",
+    id, name: o.name ?? `#${id}`, created_at: o.createdAt ?? "2026-12-01T10:00:00Z",
     updated_at: new Date(Date.UTC(2026, 11, 1, 10, 0, updatedSeq++)).toISOString(),
     cancelled_at: o.cancelled ? "2026-12-02T10:00:00Z" : null,
     financial_status: o.financial ?? "pending", currency: "EGP", taxes_included: o.taxesIncluded ?? false,
@@ -120,7 +138,7 @@ export function shopifyOrder(o: {
       status: o.fulfilment === "cancelled" ? "cancelled" : "success",
       shipment_status: o.fulfilment === "delivered" ? "delivered" : null,
     }],
-    customer: o.customerId === null ? null : { id: o.customerId ?? 1001, email: "member@example.com", phone: "+201000000001", first_name: "Nour", last_name: "Adel" },
+    customer: o.customerId === null ? null : { id: o.customerId ?? 1001, email: "member@example.com", phone: o.phone === undefined ? "+201000000001" : o.phone, first_name: "Nour", last_name: "Adel" },
   };
 }
 

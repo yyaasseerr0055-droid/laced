@@ -8,7 +8,7 @@ embedded = false
 
 [access_scopes]
 # read_customers is also what lets customer-account session tokens include the customer id (`sub`).
-scopes = "read_orders,read_customers,write_customers,read_discounts,write_discounts"
+scopes = "read_orders,read_all_orders,read_customers,write_customers,read_discounts,write_discounts"
 
 [webhooks]
 api_version = "2026-10"

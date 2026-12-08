@@ -46,12 +46,12 @@ async function api(path,opt){opt=opt||{};var s=(await sb.auth.getSession()).data
 var main=document.getElementById('main');function clear(){main.textContent=''}
 function msg(text,ok){return h('div',{cls:'msg '+(ok?'s':'e'),text:text})}
 function can(role){var R={viewer:1,manager:2,owner:3};return R[me.role]>=R[role]}
-var TABS=[['overview','Overview'],['notify','Notify on WhatsApp'],['members','Members'],['orders','Order lookup'],['settings','Programme settings']];
+var TABS=[['overview','Overview'],['notify','Notify on WhatsApp'],['members','Members'],['orders','Order lookup'],['past','Past orders'],['wa','WhatsApp'],['settings','Programme settings']];
 function nav(active){var n=document.getElementById('nav');n.textContent='';TABS.forEach(function(t){n.appendChild(h('button',{cls:t[0]===active?'on':'',text:t[1],on:{click:function(){go(t[0])}}}))})}
 function go(tab,arg){location.hash=tab+(arg?'/'+arg:'');}
 window.addEventListener('hashchange',route);
 function route(){var p=location.hash.slice(1).split('/');var tab=p[0]||'overview';nav(tab);clear();
-  var f={notify:notify,overview:overview,members:members,member:member,orders:orders,settings:settings}[tab]||overview;f(p[1]).catch(function(e){main.appendChild(msg(e.message))})}
+  var f={notify:notify,overview:overview,members:members,member:member,orders:orders,past:past,wa:wa,settings:settings}[tab]||overview;f(p[1]).catch(function(e){main.appendChild(msg(e.message))})}
 
 async function overview(){var d=await api('/overview');main.appendChild(h('h1',{text:'Overview'}));
   var t=function(k,v,c){return h('div',{cls:'tile'},h('p',{cls:'k',text:k}),h('p',{cls:'v '+(c||''),text:String(v)}))};
@@ -123,6 +123,67 @@ function confirmForm(o,box){var del=h('select',{},[['','Delivery: no change'],['
   var pay=h('select',{},[['','Payment: no change'],['true','Payment received'],['false','Payment NOT received']].map(function(x){return h('option',{value:x[0],text:x[1]})}));var why=h('input',{placeholder:'Reason (required)'});
   return h('div',{},h('h2',{text:'Manual confirmation'}),h('p',{cls:'muted',text:'Delivery and payment come from Shopify automatically (COD: fulfilled + marked paid; or the shipment marked delivered). Use this only to correct an order by hand.'}),
     h('form',{cls:'row',on:{submit:async function(e){e.preventDefault();box.textContent='';try{await api('/orders/'+o.id+'/confirm',{method:'POST',body:{delivery:del.value||null,payment:pay.value===''?null:pay.value==='true',reason:why.value}});route()}catch(err){box.appendChild(msg(err.message))}}}},del,pay,why,h('button',{cls:'b',text:'Save'})))}
+
+
+var RULES=[['paid_fulfilled','Fulfilled and marked paid (safest)'],['fulfilled','Fulfilled / shipped, even if not marked paid'],['not_cancelled','Every order that was not cancelled or refunded']];
+function yearsAgo(n){var d=new Date();d.setFullYear(d.getFullYear()-n);return d.toISOString().slice(0,10)}
+async function past(){main.appendChild(h('h1',{text:'Cashback on past orders'}));
+  if(!can('owner')){main.appendChild(msg('Only the owner can use this.'));return}
+  main.appendChild(h('p',{cls:'muted',text:'Give LACED Cash to customers for orders they placed before the Members Club existed. Nothing is credited until step 3, and you see the full cost first.'}));
+  var ov=await api('/import');var live=(ov.runs||[]).find(function(r){return !r.expired_at});
+  // Step 1
+  var since=h('input',{type:'date',value:yearsAgo(3)});var p1=h('div');
+  main.appendChild(h('div',{cls:'card'},h('h2',{style:'margin-top:0',text:'1 · Copy orders from Shopify'}),
+    h('p',{cls:'muted',text:ov.staged?('Copied so far: '+ov.staged+' orders ('+dt(ov.oldest)+' → '+dt(ov.newest)+'). Running it again only refreshes them.'):'Nothing copied yet.'}),
+    h('form',{cls:'row',on:{submit:async function(e){e.preventDefault();p1.textContent='';var cur=null,total=0,btn=e.target.querySelector('button');btn.disabled=true;
+      try{do{var r=await api('/import/fetch',{method:'POST',body:{since:since.value,cursor:cur}});cur=r.next_cursor;total=r.total;p1.textContent='Copied '+total+' orders…'}while(cur);
+        p1.textContent='Done: '+total+' orders copied.';route()}catch(err){p1.appendChild(msg(err.message))}finally{btn.disabled=false}}}},
+      h('label',{},'From ',since),h('button',{cls:'b',text:'Copy orders'})),p1));
+  if(!ov.staged)return;
+  // Status breakdown
+  main.appendChild(h('div',{cls:'card'},h('h2',{style:'margin-top:0',text:'What the copied orders look like in Shopify'}),
+    h('div',{cls:'scroll'},h('table',{},h('tr',{},['Payment','Fulfilment','Cancelled','Orders'].map(function(x){return h('th',{text:x})})),
+      (ov.by_status||[]).map(function(b){return h('tr',{},h('td',{text:b.financial}),h('td',{text:b.fulfillment}),h('td',{text:b.cancelled?'yes':''}),h('td',{cls:'num',text:String(b.n)}))})))));
+  // Step 2
+  var rule=h('select',{},RULES.map(function(r){return h('option',{value:r[0],text:r[1]})}));var p2=h('div');
+  async function preview(){p2.textContent='Calculating…';try{var rows=[];for(var y=1;y<=3;y++){var r=await api('/import/preview?since='+yearsAgo(y)+'&rule='+rule.value);r.years=y;rows.push(r)}
+    p2.textContent='';p2.appendChild(h('div',{cls:'scroll'},h('table',{},h('tr',{},['Period','Orders','Customers','With phone','Sales counted','LACED Cash to give','Average / customer','Biggest','Tiers after'].map(function(x){return h('th',{text:x})})),
+      rows.map(function(r){var t=r.resulting_tiers||{};return h('tr',{},h('td',{text:'Last '+r.years+' year'+(r.years>1?'s':'')}),h('td',{cls:'num',text:String(r.orders)}),h('td',{cls:'num',text:String(r.customers)}),h('td',{cls:'num',text:String(r.customers_with_phone)}),
+        h('td',{cls:'num',text:egp(r.eligible_minor)}),h('td',{cls:'num okc',text:egp(r.cashback_minor)}),h('td',{cls:'num',text:egp(r.avg_cashback_minor)}),h('td',{cls:'num',text:egp(r.max_cashback_minor)}),
+        h('td',{text:Object.keys(t).map(function(k){return k+' '+t[k]}).join(' · ')}))}))));
+    p2.appendChild(h('p',{cls:'muted',text:'Customers move up tiers as their past orders are counted (in date order), so later orders can earn more than 5%. Orders without a customer (no phone or email) are not included.'}))}catch(err){p2.textContent='';p2.appendChild(msg(err.message))}}
+  main.appendChild(h('div',{cls:'card'},h('h2',{style:'margin-top:0',text:'2 · Preview the cost (nothing is credited)'}),h('div',{cls:'row'},h('label',{},'Which orders count: ',rule),h('button',{cls:'b',text:'Calculate',on:{click:preview}})),p2));
+  // Step 3
+  var p3=h('div');
+  if(live&&live.finished_at){
+    p3.appendChild(msg('Applied on '+dt(live.finished_at)+': '+live.orders_applied+' orders. Unused LACED Cash from it expires on '+dt(live.expires_at)+'.',true));
+  }else{
+    var yrs=h('select',{},[1,2,3].map(function(y){return h('option',{value:String(y),text:'Last '+y+' year'+(y>1?'s':'')})}));var rule3=h('select',{},RULES.map(function(r){return h('option',{value:r[0],text:r[1]})}));
+    var days=h('input',{type:'number',min:'7',max:'365',value:'60',style:'width:80px'});var conf=h('input',{placeholder:'Type CONFIRM'});var out3=h('div');
+    p3.appendChild(h('p',{cls:'muted',text:live?'An import was started but not finished. Press the button to continue it.':'This credits real LACED Cash to customers. It cannot be undone in one click (you can still adjust individual wallets).'}));
+    p3.appendChild(h('form',{cls:'row',on:{submit:async function(e){e.preventDefault();out3.textContent='';var btn=e.target.querySelector('button');btn.disabled=true;
+      try{var run=live&&!live.finished_at?live:await api('/import/start',{method:'POST',body:{since:yearsAgo(Number(yrs.value)),rule:rule3.value,expiry_days:Number(days.value),confirm:conf.value}});
+        var r;do{r=await api('/import/apply',{method:'POST',body:{run:run.id}});out3.textContent='Applied '+r.applied+' orders, '+(r.remaining||0)+' left…'}while(!r.done);
+        out3.textContent='';route()}catch(err){out3.appendChild(msg(err.message))}finally{btn.disabled=false}}}},
+      live?null:yrs,live?null:rule3,live?null:h('label',{},'Expires after ',days,' days'),live?null:conf,h('button',{cls:'b',text:live?'Continue':'Give the LACED Cash'})));p3.appendChild(out3)}
+  main.appendChild(h('div',{cls:'card'},h('h2',{style:'margin-top:0',text:'3 · Give the LACED Cash'}),p3));
+  // Step 4
+  if(live&&live.finished_at){var sendc=h('input',{placeholder:'Type SEND'});var p4=h('div');var n=(live.summary&&live.summary.customers_with_phone)||0;
+    main.appendChild(h('div',{cls:'card'},h('h2',{style:'margin-top:0',text:'4 · Tell them on WhatsApp'}),
+      h('p',{cls:'muted',text:'One message per customer with their amount and expiry date (Meta marketing message, about EGP 3–3.5 each; roughly '+n+' customers ≈ EGP '+Math.round(n*3.3).toLocaleString('en-US')+'). Needs WhatsApp to be set up (WhatsApp tab).'}),
+      h('form',{cls:'row',on:{submit:async function(e){e.preventDefault();p4.textContent='';try{var r=await api('/import/welcome',{method:'POST',body:{run:live.id,confirm:sendc.value}});p4.appendChild(msg('Queued '+r.queued+' messages. They go out over the next few minutes.',true))}catch(err){p4.appendChild(msg(err.message))}}}},sendc,h('button',{cls:'b',text:'Send messages'})),p4))}
+}
+async function wa(){main.appendChild(h('h1',{text:'WhatsApp messages'}));var d=await api('/notifications');
+  main.appendChild(d.configured?msg('Connected. Messages go out automatically.',true):msg('Not connected yet: add YCLOUD_API_KEY (secret) and WHATSAPP_FROM to the Worker settings. Messages are kept for a while and sent once it is connected.'));
+  var c=d.counts||{};main.appendChild(h('div',{cls:'grid'},['sent','pending','skipped','failed'].map(function(k){return h('div',{cls:'tile'},h('p',{cls:'k',text:k+' (30 days)'}),h('p',{cls:'v'+(k==='failed'&&c[k]?' warn':''),text:String(c[k]||0)}))})));
+  var box=h('div');
+  main.appendChild(h('div',{cls:'row'},can('manager')?h('button',{cls:'b',text:'Send due messages now',on:{click:async function(){box.textContent='';try{var r=await api('/notifications/send',{method:'POST'});box.appendChild(msg(JSON.stringify(r),true))}catch(err){box.appendChild(msg(err.message))}}}}):null,
+    can('owner')&&d.configured?h('button',{cls:'b g',text:'Submit message templates to Meta',on:{click:async function(){box.textContent='';try{var r=await api('/notifications/templates',{method:'POST'});box.appendChild(msg(r.map(function(x){return x.name+': '+(x.error||x.status)}).join(' · '),true))}catch(err){box.appendChild(msg(err.message))}}}}):null));main.appendChild(box);
+  main.appendChild(h('h2',{text:'Message texts (Arabic)'}));
+  d.templates.forEach(function(t){main.appendChild(h('div',{cls:'card'},h('b',{text:t.name+' · '+t.category}),h('pre',{style:'white-space:pre-wrap;direction:rtl;text-align:right;font-family:inherit',text:t.body})))});
+  main.appendChild(h('h2',{text:'Recent'}));
+  main.appendChild(h('div',{cls:'scroll'},h('table',{},h('tr',{},['When','Customer','Type','Order','Status','Note'].map(function(x){return h('th',{text:x})})),
+    (d.recent||[]).map(function(n){return h('tr',{},h('td',{text:dt(n.created_at)}),h('td',{text:n.customer||''}),h('td',{text:n.kind.replace('_',' ')}),h('td',{text:n.order_name||''}),h('td',{text:n.status}),h('td',{cls:'muted',text:n.last_error||''}))}))))}
 
 async function settings(){var d=await api('/program');var s=d.settings,ro=!can('owner');main.appendChild(h('h1',{text:'Programme settings'}));
   if(ro)main.appendChild(h('p',{cls:'muted',text:'Only the owner can change these.'}));

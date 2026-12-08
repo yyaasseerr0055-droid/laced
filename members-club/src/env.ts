@@ -8,12 +8,15 @@ export interface Env {
   OWNER_EMAIL: string;                 // always has the "owner" role in the admin panel
   PUBLIC_STORE_URL?: string;           // https://laced... (links in the dashboard)
   PUBLIC_WORKER_URL?: string;          // this Worker's own https address (for webhook registration)
+  WHATSAPP_FROM?: string;              // the WhatsApp number messages are sent from, e.g. +2010…
+  WHATSAPP_WABA_ID?: string;           // WhatsApp Business Account id (only for submitting templates)
 
   // Secrets (wrangler secret put …) — never in code or in the browser
   SUPABASE_SERVICE_ROLE_KEY: string;
   SHOPIFY_CLIENT_SECRET: string;       // signs webhooks, app proxy requests, session tokens
   SHOPIFY_ADMIN_TOKEN?: string;        // optional: static token from an older custom app
   PROXY_CSRF_SECRET: string;           // optional: derived from the service-role key when not set
+  YCLOUD_API_KEY?: string;             // optional: enables automatic WhatsApp messages
 
   // Optional Cloudflare rate limiter binding
   RATE_LIMITER?: { limit(opts: { key: string }): Promise<{ success: boolean }> };

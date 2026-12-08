@@ -11,6 +11,7 @@ export interface ShopifyApi {
   findDiscountIdByCode(code: string): Promise<string | null>;
   setCustomerTier(customerId: number, value: { tier: string; free_shipping: boolean }): Promise<void>;
   fetchOrder(orderId: number): Promise<ShopifyOrderPayload>;
+  listOrders(sinceIso: string, after: string | null, pageSize?: number): Promise<{ orders: ShopifyOrderPayload[]; nextCursor: string | null }>;
   ensureWebhooks(uri: string, topics: string[]): Promise<{ created: string[]; existing: string[] }>;
 }
 
@@ -174,50 +175,80 @@ export class ShopifyAdmin implements ShopifyApi {
 
   /** Fresh order state (used after refunds). Mapped to the same shape as the webhook payload. */
   async fetchOrder(orderId: number): Promise<ShopifyOrderPayload> {
-    type M = { shopMoney: { amount: string } } | null;
-    const data = await this.graphql<{ order: null | {
-      legacyResourceId: string; name: string; createdAt: string; updatedAt: string; cancelledAt: string | null;
-      displayFinancialStatus: string | null; paymentGatewayNames: string[]; taxesIncluded: boolean; currencyCode: string;
-      currentSubtotalPriceSet: M; currentTotalTaxSet: M; currentTotalDiscountsSet: M; totalShippingPriceSet: M;
-      shippingLines: { nodes: { taxLines: { priceSet: M }[] }[] };
-      lineItems: { nodes: { isGiftCard: boolean; currentQuantity: number; originalUnitPriceSet: M }[] };
-      customer: null | { legacyResourceId: string; firstName: string | null; lastName: string | null;
-        defaultEmailAddress: { emailAddress: string } | null; defaultPhoneNumber: { phoneNumber: string } | null };
-      displayFulfillmentStatus: string | null;
-      fulfillments: { status: string | null; displayStatus: string | null }[];
-    } }>(
-      `query Order($id: ID!) { order(id: $id) {
-        legacyResourceId name createdAt updatedAt cancelledAt displayFinancialStatus paymentGatewayNames taxesIncluded currencyCode
-        currentSubtotalPriceSet { shopMoney { amount } }
-        currentTotalTaxSet { shopMoney { amount } }
-        currentTotalDiscountsSet { shopMoney { amount } }
-        totalShippingPriceSet { shopMoney { amount } }
-        shippingLines(first: 10) { nodes { taxLines { priceSet { shopMoney { amount } } } } }
-        lineItems(first: 250) { nodes { isGiftCard currentQuantity originalUnitPriceSet { shopMoney { amount } } } }
-        customer { legacyResourceId firstName lastName defaultEmailAddress { emailAddress } defaultPhoneNumber { phoneNumber } }
-        displayFulfillmentStatus
-        fulfillments(first: 50) { status displayStatus }
-      } }`,
-      { id: `gid://shopify/Order/${orderId}` },
+    const data = await this.graphql<{ order: GqlOrder | null }>(
+      `query Order($id: ID!) { order(id: $id) { ${ORDER_FIELDS} } }`, { id: `gid://shopify/Order/${orderId}` },
     );
-    const o = data.order;
-    if (!o) throw new Error(`Order ${orderId} not found in Shopify`);
-    const amt = (m: M) => m?.shopMoney.amount ?? "0";
+    if (!data.order) throw new Error(`Order ${orderId} not found in Shopify`);
+    return gqlOrderToPayload(data.order);
+  }
+
+  /** One page of past orders, oldest first (needs read_all_orders for anything older than 60 days). */
+  async listOrders(sinceIso: string, after: string | null, pageSize = 50) {
+    const data = await this.graphql<{ orders: { nodes: GqlOrder[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } } }>(
+      `query Past($q: String!, $after: String, $n: Int!) {
+        orders(first: $n, after: $after, query: $q, sortKey: CREATED_AT) {
+          nodes { ${ORDER_FIELDS} }
+          pageInfo { hasNextPage endCursor }
+        }
+      }`,
+      { q: `created_at:>='${sinceIso.slice(0, 10)}'`, after, n: Math.max(1, Math.min(pageSize, 50)) },
+    );
     return {
-      id: o.legacyResourceId, name: o.name, created_at: o.createdAt, updated_at: o.updatedAt, cancelled_at: o.cancelledAt,
-      financial_status: o.displayFinancialStatus?.toLowerCase() ?? null, payment_gateway_names: o.paymentGatewayNames,
-      taxes_included: o.taxesIncluded, currency: o.currencyCode,
-      current_subtotal_price: amt(o.currentSubtotalPriceSet), current_total_tax: amt(o.currentTotalTaxSet),
-      current_total_discounts: amt(o.currentTotalDiscountsSet),
-      total_shipping_price_set: { shop_money: { amount: amt(o.totalShippingPriceSet) } },
-      shipping_lines: o.shippingLines.nodes.map((s) => ({ tax_lines: s.taxLines.map((t) => ({ price: amt(t.priceSet) })) })),
-      line_items: o.lineItems.nodes.map((l) => ({ gift_card: l.isGiftCard, current_quantity: l.currentQuantity, price: amt(l.originalUnitPriceSet) })),
-      customer: o.customer ? {
-        id: o.customer.legacyResourceId, first_name: o.customer.firstName, last_name: o.customer.lastName,
-        email: o.customer.defaultEmailAddress?.emailAddress ?? null, phone: o.customer.defaultPhoneNumber?.phoneNumber ?? null,
-      } : null,
-      fulfillment_status: o.displayFulfillmentStatus?.toLowerCase() ?? null,
-      fulfillments: o.fulfillments.map((f) => ({ status: f.status?.toLowerCase() ?? null, shipment_status: f.displayStatus?.toLowerCase() ?? null })),
+      orders: data.orders.nodes.map(gqlOrderToPayload),
+      nextCursor: data.orders.pageInfo.hasNextPage ? data.orders.pageInfo.endCursor : null,
     };
   }
+}
+
+type M = { shopMoney: { amount: string } } | null;
+type GqlOrder = {
+  legacyResourceId: string; name: string; createdAt: string; updatedAt: string; cancelledAt: string | null;
+  displayFinancialStatus: string | null; paymentGatewayNames: string[]; taxesIncluded: boolean; currencyCode: string;
+  phone: string | null; email: string | null;
+  currentSubtotalPriceSet: M; currentTotalTaxSet: M; currentTotalDiscountsSet: M; totalShippingPriceSet: M;
+  shippingLines: { nodes: { taxLines: { priceSet: M }[] }[] };
+  lineItems: { nodes: { isGiftCard: boolean; currentQuantity: number; originalUnitPriceSet: M }[] };
+  shippingAddress: { phone: string | null } | null;
+  customer: null | { legacyResourceId: string; firstName: string | null; lastName: string | null;
+    defaultEmailAddress: { emailAddress: string } | null; defaultPhoneNumber: { phoneNumber: string } | null };
+  displayFulfillmentStatus: string | null;
+  fulfillments: { status: string | null; displayStatus: string | null }[];
+};
+
+// Kept small enough that a page of 50 orders stays well under Shopify's query cost limit.
+const ORDER_FIELDS = `
+  legacyResourceId name createdAt updatedAt cancelledAt displayFinancialStatus paymentGatewayNames taxesIncluded currencyCode
+  phone email
+  currentSubtotalPriceSet { shopMoney { amount } }
+  currentTotalTaxSet { shopMoney { amount } }
+  currentTotalDiscountsSet { shopMoney { amount } }
+  totalShippingPriceSet { shopMoney { amount } }
+  shippingLines(first: 3) { nodes { taxLines { priceSet { shopMoney { amount } } } } }
+  lineItems(first: 10) { nodes { isGiftCard currentQuantity originalUnitPriceSet { shopMoney { amount } } } }
+  shippingAddress { phone }
+  customer { legacyResourceId firstName lastName defaultEmailAddress { emailAddress } defaultPhoneNumber { phoneNumber } }
+  displayFulfillmentStatus
+  fulfillments(first: 10) { status displayStatus }
+`;
+
+export function gqlOrderToPayload(o: GqlOrder): ShopifyOrderPayload {
+  const amt = (m: M) => m?.shopMoney.amount ?? "0";
+  return {
+    id: o.legacyResourceId, name: o.name, created_at: o.createdAt, updated_at: o.updatedAt, cancelled_at: o.cancelledAt,
+    financial_status: o.displayFinancialStatus?.toLowerCase() ?? null, payment_gateway_names: o.paymentGatewayNames,
+    taxes_included: o.taxesIncluded, currency: o.currencyCode,
+    phone: o.phone, email: o.email,
+    shipping_address: o.shippingAddress ? { phone: o.shippingAddress.phone } : null,
+    current_subtotal_price: amt(o.currentSubtotalPriceSet), current_total_tax: amt(o.currentTotalTaxSet),
+    current_total_discounts: amt(o.currentTotalDiscountsSet),
+    total_shipping_price_set: { shop_money: { amount: amt(o.totalShippingPriceSet) } },
+    shipping_lines: o.shippingLines.nodes.map((s) => ({ tax_lines: s.taxLines.map((t) => ({ price: amt(t.priceSet) })) })),
+    line_items: o.lineItems.nodes.map((l) => ({ gift_card: l.isGiftCard, current_quantity: l.currentQuantity, price: amt(l.originalUnitPriceSet) })),
+    customer: o.customer ? {
+      id: o.customer.legacyResourceId, first_name: o.customer.firstName, last_name: o.customer.lastName,
+      email: o.customer.defaultEmailAddress?.emailAddress ?? null, phone: o.customer.defaultPhoneNumber?.phoneNumber ?? null,
+    } : null,
+    fulfillment_status: o.displayFulfillmentStatus?.toLowerCase() ?? null,
+    fulfillments: o.fulfillments.map((f) => ({ status: f.status?.toLowerCase() ?? null, shipment_status: f.displayStatus?.toLowerCase() ?? null })),
+  };
 }

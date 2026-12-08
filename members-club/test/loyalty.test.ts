@@ -475,6 +475,7 @@ describe("Migrations", () => {
     await asOwner(readMigration("migrations/007_members_club_core.sql"));
     await asOwner(readMigration("migrations/009_members_club_ux.sql"));
     await asOwner(readMigration("migrations/011_shopify_delivery.sql"));
+    await asOwner(readMigration("migrations/012_past_orders_and_whatsapp.sql"));
     await asOwner("set role service_role");
     owner.release();
     expect((await db.q(`select count(*)::int n from public.loyalty_tiers`))[0].n).toBe(4);

@@ -84,6 +84,7 @@ export function dashboardLiquid(opts: { loggedIn: boolean; csrf?: string; progra
       <p class="lmc-label">Your LACED Cash</p>
       <p class="lmc-amount" data-f="available"></p>
       <p class="lmc-note" data-f="earnedLine"></p>
+      <p class="lmc-note lmc-expiring" data-f="expiringLine" hidden></p>
       <div class="lmc-stats">
         <div><p class="lmc-label">Pending</p><p class="lmc-stat" data-f="pending"></p></div>
         <div><p class="lmc-label">Total earned</p><p class="lmc-stat" data-f="earned"></p></div>
@@ -154,6 +155,7 @@ const STYLE = `<link rel="preconnect" href="https://fonts.googleapis.com"><link 
 .lmc-amount{font-family:"Cormorant Garamond",Georgia,serif;font-size:52px;line-height:1;margin:4px 0 8px}
 .lmc-big{font-family:"Cormorant Garamond",Georgia,serif;font-size:26px;margin:2px 0 14px}
 .lmc-note{color:var(--mute);font-size:13px;margin:6px 0}
+.lmc-expiring{color:#8a6d2f;font-weight:600}
 .lmc-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:18px}
 .lmc-stat{font-size:17px;font-weight:500;margin:0}.lmc-stats .lmc-label{letter-spacing:.12em;white-space:nowrap}
 .lmc-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.lmc-between{justify-content:space-between}
@@ -208,6 +210,7 @@ function render(){var d=data;$('lmc-loading').hidden=true;$('lmc-app').hidden=fa
   set('name',name);set('tierTitle',(d.tier.name||'').toUpperCase()+' MEMBER');set('rate',pct(d.tier.cashback_bps));
   set('status',d.status==='suspended'?'On hold':'Active');
   set('available',egp(d.available_minor));
+  if(d.expiring&&d.expiring.amount_minor>0){var xe=f('expiringLine');if(xe){xe.hidden=false;xe.textContent=egp(d.expiring.amount_minor)+' of this is a gift for your past orders — use it before '+new Date(d.expiring.expires_at).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'})+'.'}}
   set('earnedLine',d.total_earned_minor>0?'You have earned '+egp(d.total_earned_minor)+' in LACED Cash.':'You earn '+pct(d.tier.cashback_bps)+' back on every delivered order.');
   set('pending',egp(d.pending_minor));set('earned',egp(d.total_earned_minor));set('redeemed',egp(d.total_redeemed_minor));
   var min=Number(d.rules&&d.rules.min_minor)||10000,cap=Number(d.rules&&d.rules.cap_bps)||1000;

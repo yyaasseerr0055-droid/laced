@@ -2,8 +2,12 @@ import type { Db } from "./db";
 import { randomCode } from "./crypto";
 import { mapShopifyOrder, type EngineSettings, type ShopifyOrderPayload } from "./shopify/mapOrder";
 import { WEBHOOK_TOPICS, type ShopifyApi } from "./shopify/admin";
+import { sendDueNotifications, type WhatsAppSender } from "./whatsapp";
 
-export type Deps = { db: Db; shopify: ShopifyApi | null; log?: (msg: string, extra?: unknown) => void; publicUrl?: string };
+export type Deps = {
+  db: Db; shopify: ShopifyApi | null; log?: (msg: string, extra?: unknown) => void; publicUrl?: string;
+  whatsapp?: WhatsAppSender | null; linkSecret?: string; storeUrl?: string;
+};
 
 const ORDER_TOPICS = new Set(["orders/create", "orders/updated", "orders/paid", "orders/cancelled", "orders/edited"]);
 
@@ -106,6 +110,22 @@ export async function cancelRedemption(deps: Deps, customerId: number, code: str
 }
 
 
+/** Past orders, step 1: copy one page of Shopify orders into the staging table (nothing is credited). */
+export async function importFetchPage(deps: Deps, sinceIso: string, cursor: string | null) {
+  if (!deps.shopify) throw new Error("Shopify API not configured");
+  const page = await deps.shopify.listOrders(sinceIso, cursor, 50);
+  const s = await settings(deps.db);
+  const rows = page.orders.map((o) => ({ ...mapShopifyOrder(o, s), fulfillment_status: o.fulfillment_status ?? null }));
+  const r = rows.length ? await deps.db.rpc<{ staged: number; total: number }>("loyalty_import_stage", { p_rows: rows }) : { staged: 0, total: 0 };
+  return { fetched: rows.length, total: r.total, next_cursor: page.nextCursor, oldest_in_page: rows[0]?.created_at ?? null };
+}
+
+/** Sends due WhatsApp messages (no-op until WhatsApp is configured). */
+export async function sendNotifications(deps: Deps, limit = 20) {
+  if (!deps.whatsapp || !deps.linkSecret || !deps.storeUrl) return { skipped: "whatsapp not configured" };
+  return sendDueNotifications(deps.db, deps.whatsapp, { secret: deps.linkSecret, storeUrl: deps.storeUrl, limit });
+}
+
 /** Scheduled job (every few minutes). Each step is independent and safe to repeat. */
 export async function runScheduled(deps: Deps) {
   const out: Record<string, unknown> = {};
@@ -118,6 +138,8 @@ export async function runScheduled(deps: Deps) {
     return deps.shopify.ensureWebhooks(`${deps.publicUrl.replace(/\/$/, "")}/webhooks/shopify`, WEBHOOK_TOPICS);
   });
   await step("credit_due", () => deps.db.rpc("loyalty_credit_due"));
+  await step("expire_past_orders_cash", () => deps.db.rpc("loyalty_expire_imports"));
+  await step("whatsapp", () => sendNotifications(deps, 50));
   await step("expire_redemptions", async () => {
     const list = await deps.db.rpc<{ id: string; code: string; shopify_discount_id: string | null }[]>("loyalty_expire_redemptions");
     if (!deps.shopify) return { pending_deletes: list.length };

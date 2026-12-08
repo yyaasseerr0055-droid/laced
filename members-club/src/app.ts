@@ -4,7 +4,8 @@ import type { Env } from "./env";
 import type { ShopifyApi } from "./shopify/admin";
 import { verifyAppProxy, verifySessionToken, verifyWebhook } from "./shopify/verify";
 import { hmacSha256, safeEqual, toHex } from "./crypto";
-import { cancelRedemption, createRedemption, processShopifyWebhook, type Deps } from "./services";
+import { cancelRedemption, createRedemption, importFetchPage, processShopifyWebhook, sendNotifications, type Deps } from "./services";
+import { LANGUAGE, TEMPLATES, type WhatsAppSender } from "./whatsapp";
 import { dashboardLiquid, type PublicProgram } from "./ui/dashboard";
 import { adminHtml } from "./ui/admin";
 import { makeMemberToken, verifyMemberToken, waNumber, walletMessage } from "./memberLink";
@@ -16,6 +17,7 @@ export type AppDeps = {
   now?: () => number; // ms
   log?: (msg: string, extra?: unknown) => void;
   missing?: string[]; // names of settings that are not configured yet (no values)
+  whatsapp?: WhatsAppSender | null;
 };
 
 type Role = "owner" | "manager" | "viewer";
@@ -35,7 +37,17 @@ const json = (c: Context, body: unknown, status = 200) =>
 export function buildApp(deps: AppDeps) {
   const app = new Hono<HonoEnv>();
   const now = () => (deps.now ? deps.now() : Date.now());
-  const svc: Deps = { db: deps.db, shopify: deps.shopify, log: deps.log };
+  const svc: Deps = { db: deps.db, shopify: deps.shopify, log: deps.log, whatsapp: deps.whatsapp ?? null };
+  const notifyDeps = (c: Context<HonoEnv>): Deps => ({
+    ...svc, linkSecret: c.env.PROXY_CSRF_SECRET, storeUrl: c.env.PUBLIC_STORE_URL || `https://${c.env.SHOPIFY_SHOP}`,
+  });
+  /** Send new WhatsApp messages right away (after the response); the cron is the safety net. */
+  const sendSoon = (c: Context<HonoEnv>) => {
+    if (!deps.whatsapp) return;
+    let ctx: ExecutionContext | undefined;
+    try { ctx = c.executionCtx as ExecutionContext; } catch { return; }
+    ctx.waitUntil(sendNotifications(notifyDeps(c), 10).catch((e) => deps.log?.("whatsapp_send_failed", String(e))));
+  };
 
   async function limited(c: Context<HonoEnv>, key: string): Promise<boolean> {
     const rl = c.env?.RATE_LIMITER;
@@ -65,6 +77,7 @@ export function buildApp(deps: AppDeps) {
     try { payload = JSON.parse(new TextDecoder().decode(raw)); } catch { return json(c, { error: "bad_json" }, 400); }
     try {
       const r = await processShopifyWebhook(svc, topic, eventId, payload);
+      sendSoon(c);
       return json(c, { ok: true, status: r.status });
     } catch (e) {
       deps.log?.("webhook_failed", { topic, eventId, error: String((e as Error).message) });
@@ -260,6 +273,73 @@ export function buildApp(deps: AppDeps) {
     return json(c, await Promise.all(rows.map(async (r) => ({ ...r, ...(await linkFor(c, r, r)) }))));
   });
   admin.get("/reconcile", async (c) => json(c, await deps.db.rpc("loyalty_reconcile")));
+
+  // ---- Past orders (owner only): fetch → preview → apply → optional WhatsApp → expires automatically
+  const isoDate = (v: unknown) => {
+    const d = new Date(String(v ?? ""));
+    if (isNaN(d.getTime()) || d.getTime() > now() || d.getTime() < Date.UTC(2015, 0, 1)) throw new Error("invalid date");
+    return d.toISOString();
+  };
+  admin.get("/import", async (c) => {
+    if (!need(c, "owner")) return forbidden(c);
+    return json(c, await deps.db.rpc("loyalty_import_overview"));
+  });
+  admin.post("/import/fetch", async (c) => {
+    if (!need(c, "owner")) return forbidden(c);
+    const b = await body<{ since: string; cursor?: string | null }>(c);
+    try { return json(c, await importFetchPage(svc, isoDate(b.since), b.cursor ?? null)); } catch (e) { return fail(c, e); }
+  });
+  admin.get("/import/preview", async (c) => {
+    if (!need(c, "owner")) return forbidden(c);
+    try {
+      return json(c, await deps.db.rpc("loyalty_import_preview", { p_since: isoDate(c.req.query("since")), p_rule: c.req.query("rule") ?? "" }));
+    } catch (e) { return fail(c, e); }
+  });
+  admin.post("/import/start", async (c) => {
+    if (!need(c, "owner")) return forbidden(c);
+    const b = await body<{ since: string; rule: string; expiry_days?: number; confirm?: string }>(c);
+    if (b.confirm !== "CONFIRM") return json(c, { error: "type CONFIRM to apply" }, 400);
+    try {
+      return json(c, await deps.db.rpc("loyalty_import_start", {
+        p_since: isoDate(b.since), p_rule: b.rule, p_expiry_days: Number(b.expiry_days ?? 60), p_actor: c.get("admin").email,
+      }));
+    } catch (e) { return fail(c, e); }
+  });
+  admin.post("/import/apply", async (c) => {
+    if (!need(c, "owner")) return forbidden(c);
+    const b = await body<{ run: string }>(c);
+    try { return json(c, await deps.db.rpc("loyalty_import_apply", { p_run: b.run, p_limit: 150 })); } catch (e) { return fail(c, e); }
+  });
+  admin.post("/import/welcome", async (c) => {
+    if (!need(c, "owner")) return forbidden(c);
+    const b = await body<{ run: string; confirm?: string }>(c);
+    if (b.confirm !== "SEND") return json(c, { error: "type SEND to queue the messages" }, 400);
+    try {
+      const r = await deps.db.rpc("loyalty_import_queue_welcome", { p_run: b.run, p_actor: c.get("admin").email });
+      sendSoon(c);
+      return json(c, r);
+    } catch (e) { return fail(c, e); }
+  });
+
+  // ---- WhatsApp
+  admin.get("/notifications", async (c) => {
+    const r = await deps.db.rpc<Record<string, unknown>>("loyalty_admin_notifications", { p_limit: 100 });
+    return json(c, { ...r, configured: Boolean(deps.whatsapp), templates: Object.values(TEMPLATES), language: LANGUAGE });
+  });
+  admin.post("/notifications/templates", async (c) => {
+    if (!need(c, "owner")) return forbidden(c);
+    if (!deps.whatsapp?.createTemplate) return json(c, { error: "WhatsApp is not configured" }, 400);
+    const out = [];
+    for (const t of Object.values(TEMPLATES)) {
+      try { out.push(await deps.whatsapp.createTemplate(t, LANGUAGE)); }
+      catch (e) { out.push({ name: t.name, error: String((e as Error).message) }); }
+    }
+    return json(c, out);
+  });
+  admin.post("/notifications/send", async (c) => {
+    if (!need(c, "manager")) return forbidden(c);
+    return json(c, await sendNotifications(notifyDeps(c), 50));
+  });
   app.route("/admin/api", admin);
 
   return app;
