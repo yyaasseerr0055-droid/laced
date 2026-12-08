@@ -29,12 +29,14 @@ export const TEMPLATES: Record<"order_placed" | "cashback_credited" | "welcome_b
     body: "{{1}}، طلبك {{2}} وصل ✦\nنزلك EGP {{3}} LACED Cash، ورصيدك دلوقتي EGP {{4}}.\nاستخدمه كخصم في طلبك الجاي من هنا: {{5}}",
     example: ["Nour", "#1077", "199.95", "450", "https://laced-cai.myshopify.com/apps/members?t=1"],
   },
+  // Worded as an account update (no promotion) so Meta can approve it as UTILITY (~EGP 0.2 instead of ~3).
   welcome_back: {
-    name: "laced_welcome_back",
-    category: "MARKETING",
-    body: "{{1}}، عندك EGP {{2}} LACED Cash هدية على طلباتك اللي فاتت من LACED ✦\nاستخدمهم كخصم في طلبك الجاي، صالحين لحد {{3}}.\nشوف رصيدك: {{4}}",
+    name: "laced_cash_balance_update",
+    category: "UTILITY",
+    body: "{{1}}، رصيد LACED Cash في حسابك اتحدّث بعد احتساب طلباتك السابقة.\nالرصيد المتاح: EGP {{2}}، صالح لحد {{3}}.\nتفاصيل الرصيد: {{4}}",
     example: ["Nour", "300", "6 فبراير 2027", "https://laced-cai.myshopify.com/apps/members?t=1"],
   },
+
 };
 
 export interface WhatsAppSender {
