@@ -15,6 +15,7 @@ export type AppDeps = {
   authAdmin: (jwt: string) => Promise<{ id: string; email: string } | null>;
   now?: () => number; // ms
   log?: (msg: string, extra?: unknown) => void;
+  missing?: string[]; // names of settings that are not configured yet (no values)
 };
 
 type Role = "owner" | "manager" | "viewer";
@@ -47,7 +48,7 @@ export function buildApp(deps: AppDeps) {
     return json(c, { error: "server_error" }, 500);
   });
 
-  app.get("/health", (c) => json(c, { ok: true }));
+  app.get("/health", (c) => json(c, deps.missing?.length ? { ok: false, missing: deps.missing } : { ok: true }));
 
   // ------------------------------------------------------------------ Shopify webhooks
   app.post("/webhooks/shopify", async (c) => {

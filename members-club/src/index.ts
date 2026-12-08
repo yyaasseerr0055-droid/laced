@@ -1,11 +1,16 @@
 import { buildApp } from "./app";
-import { SupabaseDb } from "./db";
+import { SupabaseDb, type Db } from "./db";
 import type { Env } from "./env";
 import { ShopifyAdmin } from "./shopify/admin";
 import { runScheduled } from "./services";
 
 function deps(env: Env) {
-  const db = new SupabaseDb(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY);
+  const missing = ["SUPABASE_SERVICE_ROLE_KEY", "SHOPIFY_CLIENT_SECRET", "DELIVERY_HOOK_SECRET", "PROXY_CSRF_SECRET"]
+    .filter((k) => !env[k as keyof Env]);
+  // Start even when a secret is missing, so /health can report it instead of crashing every request.
+  const db: SupabaseDb | Db = env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY
+    ? new SupabaseDb(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY)
+    : { rpc: async () => { throw new Error("SUPABASE_SERVICE_ROLE_KEY is not set"); } };
   let shopify: ShopifyAdmin | null = null;
   try {
     if (env.SHOPIFY_SHOP && (env.SHOPIFY_ADMIN_TOKEN || (env.SHOPIFY_CLIENT_ID && env.SHOPIFY_CLIENT_SECRET))) {
@@ -18,7 +23,8 @@ function deps(env: Env) {
     console.error("shopify_config_invalid", String((e as Error).message));
   }
   const log = (msg: string, extra?: unknown) => console.log(JSON.stringify({ msg, extra }));
-  return { db, shopify, log, authAdmin: (jwt: string) => db.userFromToken(jwt) };
+  const authAdmin = async (jwt: string) => (db instanceof SupabaseDb ? db.userFromToken(jwt) : null);
+  return { db, shopify, log, authAdmin, missing };
 }
 
 export default {
