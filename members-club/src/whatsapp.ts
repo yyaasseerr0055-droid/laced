@@ -14,26 +14,26 @@ export type TemplateDef = {
   example: string[];       // sample values Meta needs for approval
 };
 
-export const LANGUAGE = "ar";
+export const LANGUAGE = "en";
 
 export const TEMPLATES: Record<"order_placed" | "cashback_credited" | "welcome_back", TemplateDef> = {
   order_placed: {
     name: "laced_order_cashback",
     category: "UTILITY",
-    body: "أهلاً {{1}} 👋\nاستلمنا طلبك {{2}} من LACED.\nأول ما يوصلك ويتدفع، هينزلك EGP {{3}} LACED Cash في محفظتك تستخدمهم كخصم في طلبك الجاي.\nمحفظتك: {{4}}",
+    body: "Hi {{1}} 👋\nWe've received your LACED order {{2}}.\nOnce it's delivered and paid, you'll get EGP {{3}} in LACED Cash to use as a discount on your next order.\nYour wallet: {{4}}",
     example: ["Nour", "#1077", "199.95", "https://laced-cai.myshopify.com/apps/members?t=1"],
   },
   cashback_credited: {
     name: "laced_cashback_credited",
     category: "UTILITY",
-    body: "{{1}}، طلبك {{2}} وصل ✦\nنزلك EGP {{3}} LACED Cash، ورصيدك دلوقتي EGP {{4}}.\nاستخدمه كخصم في طلبك الجاي من هنا: {{5}}",
+    body: "{{1}}, your order {{2}} has been delivered ✦\nEGP {{3}} in LACED Cash was added to your wallet. Your balance is now EGP {{4}}.\nUse it as a discount on your next order: {{5}}",
     example: ["Nour", "#1077", "199.95", "450", "https://laced-cai.myshopify.com/apps/members?t=1"],
   },
   welcome_back: {
     name: "laced_welcome_back",
     category: "MARKETING",
-    body: "{{1}}، عندك EGP {{2}} LACED Cash هدية على طلباتك اللي فاتت من LACED ✦\nاستخدمهم كخصم في طلبك الجاي، صالحين لحد {{3}}.\nشوف رصيدك: {{4}}",
-    example: ["Nour", "300", "6 فبراير 2027", "https://laced-cai.myshopify.com/apps/members?t=1"],
+    body: "{{1}}, you have EGP {{2}} in LACED Cash — a gift for your past LACED orders ✦\nUse it as a discount on your next order. Valid until {{3}}.\nSee your balance: {{4}}",
+    example: ["Nour", "300", "6 February 2027", "https://laced-cai.myshopify.com/apps/members?t=1"],
   },
 };
 
@@ -87,8 +87,8 @@ export class YCloudSender implements WhatsAppSender {
   }
 }
 
-const MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
-export function arabicDate(iso: string) {
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+export function messageDate(iso: string) {
   const d = new Date(new Date(iso).getTime() + 2 * 3600_000); // Cairo
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 }
@@ -104,7 +104,7 @@ export async function buildMessage(n: Due, o: { secret: string; storeUrl: string
   const to = waNumber(n.phone);
   if (!to) return { skip: "no valid phone number" } as const;
   if (n.account_status !== "active") return { skip: "account not active" } as const;
-  const name = (n.first_name ?? "").trim() || "يا صديقنا";
+  const name = (n.first_name ?? "").trim() || "Hi there";
   const link = async (days: number) =>
     `${o.storeUrl.replace(/\/$/, "")}/apps/members?t=${await makeMemberToken(o.secret, Number(n.customer_id), days)}`;
   const t = TEMPLATES[n.kind];
@@ -119,7 +119,7 @@ export async function buildMessage(n: Due, o: { secret: string; storeUrl: string
   }
   if (!n.expiring || !(n.expiring.amount_minor > 0)) return { skip: "nothing left to spend" } as const;
   const days = Math.max(1, Math.ceil((Date.parse(n.expiring.expires_at) - Date.now()) / 86400_000) + 1);
-  return { to, template: t.name, params: [name, formatEgpPlain(n.expiring.amount_minor), arabicDate(n.expiring.expires_at), await link(days)] };
+  return { to, template: t.name, params: [name, formatEgpPlain(n.expiring.amount_minor), messageDate(n.expiring.expires_at), await link(days)] };
 }
 
 export async function sendDueNotifications(db: Db, sender: WhatsAppSender | null, o: { secret: string; storeUrl: string; limit?: number }) {

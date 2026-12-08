@@ -39,7 +39,7 @@ describe("Automatic WhatsApp messages", () => {
     const r = await sendNotifications(deps());
     expect(r).toMatchObject({ sent: 2, skipped: 0, failed: 0 });
     expect(wa.sent.map((m) => m.template)).toEqual(["laced_order_cashback", "laced_cashback_credited"]);
-    expect(wa.sent[0]).toMatchObject({ to: "201000000001", language: "ar" });
+    expect(wa.sent[0]).toMatchObject({ to: "201000000001", language: "en" });
     expect(wa.sent[0].params.slice(0, 3)).toEqual(["Nour", `#${order.id}`, "150"]);
     expect(wa.sent[0].params[3]).toMatch(/^https:\/\/laced\.test\/apps\/members\?t=1001\./);
     expect(wa.sent[1].params.slice(0, 4)).toEqual(["Nour", `#${order.id}`, "150", "150"]);

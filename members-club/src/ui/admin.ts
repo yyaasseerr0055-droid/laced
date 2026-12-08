@@ -179,8 +179,8 @@ async function wa(){main.appendChild(h('h1',{text:'WhatsApp messages'}));var d=a
   var box=h('div');
   main.appendChild(h('div',{cls:'row'},can('manager')?h('button',{cls:'b',text:'Send due messages now',on:{click:async function(){box.textContent='';try{var r=await api('/notifications/send',{method:'POST'});box.appendChild(msg(JSON.stringify(r),true))}catch(err){box.appendChild(msg(err.message))}}}}):null,
     can('owner')&&d.configured?h('button',{cls:'b g',text:'Submit message templates to Meta',on:{click:async function(){box.textContent='';try{var r=await api('/notifications/templates',{method:'POST'});box.appendChild(msg(r.map(function(x){return x.name+': '+(x.error||x.status)}).join(' · '),true))}catch(err){box.appendChild(msg(err.message))}}}}):null));main.appendChild(box);
-  main.appendChild(h('h2',{text:'Message texts (Arabic)'}));
-  d.templates.forEach(function(t){main.appendChild(h('div',{cls:'card'},h('b',{text:t.name+' · '+t.category}),h('pre',{style:'white-space:pre-wrap;direction:rtl;text-align:right;font-family:inherit',text:t.body})))});
+  main.appendChild(h('h2',{text:'Message texts'}));
+  d.templates.forEach(function(t){main.appendChild(h('div',{cls:'card'},h('b',{text:t.name+' · '+t.category}),h('pre',{style:'white-space:pre-wrap;font-family:inherit',text:t.body})))});
   main.appendChild(h('h2',{text:'Recent'}));
   main.appendChild(h('div',{cls:'scroll'},h('table',{},h('tr',{},['When','Customer','Type','Order','Status','Note'].map(function(x){return h('th',{text:x})})),
     (d.recent||[]).map(function(n){return h('tr',{},h('td',{text:dt(n.created_at)}),h('td',{text:n.customer||''}),h('td',{text:n.kind.replace('_',' ')}),h('td',{text:n.order_name||''}),h('td',{text:n.status}),h('td',{cls:'muted',text:n.last_error||''}))}))))}
