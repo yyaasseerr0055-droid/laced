@@ -170,7 +170,7 @@ async function past(){main.appendChild(h('h1',{text:'Cashback on past orders'}))
   // Step 4
   if(live&&live.finished_at){var sendc=h('input',{placeholder:'Type SEND'});var p4=h('div');var n=(live.summary&&live.summary.customers_with_phone)||0;
     main.appendChild(h('div',{cls:'card'},h('h2',{style:'margin-top:0',text:'4 · Tell them on WhatsApp'}),
-      h('p',{cls:'muted',text:'One message per customer with their balance and expiry date. Worded as an account update, so it should cost about EGP 0.2 each (EGP 3–3.5 if Meta treats it as marketing); roughly '+n+' customers. Needs WhatsApp to be set up (WhatsApp tab).'}),
+      h('p',{cls:'muted',text:'One message per customer with their amount and expiry date (Meta marketing message, about EGP 3–3.5 each; roughly '+n+' customers ≈ EGP '+Math.round(n*3.3).toLocaleString('en-US')+'). Needs WhatsApp to be set up (WhatsApp tab).'}),
       h('form',{cls:'row',on:{submit:async function(e){e.preventDefault();p4.textContent='';try{var r=await api('/import/welcome',{method:'POST',body:{run:live.id,confirm:sendc.value}});p4.appendChild(msg('Queued '+r.queued+' messages. They go out over the next few minutes.',true))}catch(err){p4.appendChild(msg(err.message))}}}},sendc,h('button',{cls:'b',text:'Send messages'})),p4))}
 }
 async function wa(){main.appendChild(h('h1',{text:'WhatsApp messages'}));var d=await api('/notifications');

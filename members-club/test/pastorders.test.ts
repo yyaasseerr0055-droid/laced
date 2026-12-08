@@ -135,7 +135,7 @@ describe("Cashback on past orders", () => {
     expect(await q.json()).toMatchObject({ queued: 2 });
     expect(await (await post("/import/welcome", { run, confirm: "SEND" })).json()).toMatchObject({ queued: 0 });
     await sendNotifications(deps());
-    const msgs = wa.sent.filter((m) => m.template === "laced_cash_balance_update");
+    const msgs = wa.sent.filter((m) => m.template === "laced_welcome_back");
     expect(msgs.length).toBe(2);
     expect(msgs.map((m) => m.params[1]).sort()).toEqual(["150", "300"]);
     expect(msgs[0].params[2]).toMatch(/^\d{1,2} \S+ \d{4}$/);
