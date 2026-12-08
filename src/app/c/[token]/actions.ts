@@ -3,8 +3,6 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { after } from "next/server";
-import { pushDeliveryEvents } from "@/lib/deliveryEvents";
 import { createServiceClient } from "@/lib/supabase";
 import { checkPin, makeSession } from "@/lib/secure";
 import { COURIER_COOKIE, getCourierByToken, getCourierSession } from "@/lib/courier";
@@ -59,7 +57,6 @@ export async function saveLocation(token: string, orderId: string, tab: string, 
 export async function courierStatus(token: string, orderId: string, tab: string, fd: FormData) {
   const courier = await getCourierSession(token);
   if (!courier) redirect(`/c/${token}`);
-  after(() => pushDeliveryEvents(orderId));
   const { error } = await createServiceClient().rpc("change_order_status", {
     p_order_id: orderId,
     p_new_status: String(fd.get("status") ?? ""),

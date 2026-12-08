@@ -27,8 +27,6 @@ export type OrderInput = {
   customer_location_link: string | null;
   notes: string | null;
   delivery_instructions: string | null;
-  /** Optional online-store order number (e.g. Shopify "#1042"), used by the loyalty integration. */
-  store_order_ref?: string | null;
   delivery_date: string | null;
 };
 

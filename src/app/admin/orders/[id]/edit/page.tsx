@@ -40,7 +40,7 @@ export default async function EditOrderPage({ params, searchParams }: PageProps<
         initial={{
           customer_name: o.customer_name, customer_phone: o.customer_phone, additional_phone: o.additional_phone, address: o.address,
           area_id: o.area_id, customer_location_link: o.customer_location_link, notes: o.notes,
-          delivery_instructions: o.delivery_instructions, delivery_date: o.delivery_date, store_order_ref: o.store_order_ref,
+          delivery_instructions: o.delivery_instructions, delivery_date: o.delivery_date,
           items: items.map((i) => ({
             name: i.product_name, description: i.description ?? "", variation: i.variation ?? "", qty: String(i.quantity), price: String(i.price),
             imageUrl: i.image_path ? `/api/img/${i.id}` : null, imagePath: i.image_path,

@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { cashbackMinor, formatEGP, minorToDecimal, toMinor } from "../src/money";
 import { mapShopifyOrder, paymentMethod } from "../src/shopify/mapOrder";
 import { verifySessionToken, verifyWebhook } from "../src/shopify/verify";
-import { signDelivery, verifyDelivery } from "../src/deliverySignature";
 import { hmacSha256, toBase64 } from "../src/crypto";
 import { cartDeliveryOptionsDiscountsGenerateRun } from "../shopify-app/extensions/tier-free-shipping/src/cart_delivery_options_discounts_generate_run.js";
 import { dashboardLiquid } from "../src/ui/dashboard";
@@ -55,11 +54,20 @@ describe("signatures", () => {
     const t = await sessionToken(42);
     expect(await verifySessionToken(t.slice(0, -2) + "xx", opts)).toBeNull();
   });
-  it("delivery signatures expire after 5 minutes", async () => {
-    const h = await signDelivery("s", "body", 1000);
-    expect(await verifyDelivery("s", "body", h, 1100)).toBe(true);
-    expect(await verifyDelivery("s", "body", h, 1400)).toBe(false);
-    expect(await verifyDelivery("s", "body2", h, 1100)).toBe(false);
+});
+
+describe("delivery status from Shopify", () => {
+  const base = { id: 1, current_subtotal_price: "100.00", payment_gateway_names: ["Cash on Delivery (COD)"] };
+  it("COD: fulfilled + paid = delivered; fulfilled alone = pending; no fulfilment data = unknown", () => {
+    expect(mapShopifyOrder({ ...base, financial_status: "paid", fulfillment_status: "fulfilled", fulfillments: [{ status: "success" }] }).delivery_status).toBe("delivered");
+    expect(mapShopifyOrder({ ...base, financial_status: "pending", fulfillment_status: "fulfilled", fulfillments: [{ status: "success" }] }).delivery_status).toBe("pending");
+    expect(mapShopifyOrder({ ...base, financial_status: "paid" }).delivery_status).toBeUndefined();
+  });
+  it("prepaid: only a shipment marked delivered counts; cancelled fulfilments are ignored", () => {
+    const pre = { ...base, payment_gateway_names: ["Paymob"], financial_status: "paid", fulfillment_status: "fulfilled" };
+    expect(mapShopifyOrder({ ...pre, fulfillments: [{ status: "success" }] }).delivery_status).toBe("pending");
+    expect(mapShopifyOrder({ ...pre, fulfillments: [{ status: "success", shipment_status: "delivered" }] }).delivery_status).toBe("delivered");
+    expect(mapShopifyOrder({ ...pre, fulfillments: [{ status: "cancelled", shipment_status: "delivered" }] }).delivery_status).toBe("pending");
   });
 });
 
@@ -87,16 +95,15 @@ describe("storefront page", () => {
 });
 
 describe("derived secrets", () => {
-  it("derive stable, distinct secrets from the service-role key; explicit values win", async () => {
-    const { withDerivedSecrets } = await import("../src/derivedSecrets");
+  it("derive a stable CSRF secret from the service-role key (existing member links keep working); explicit value wins", async () => {
+    const { withDerivedSecrets, deriveSecret, CSRF_LABEL } = await import("../src/derivedSecrets");
     const base = { SUPABASE_SERVICE_ROLE_KEY: "svc" } as never;
     const a = await withDerivedSecrets(base);
-    const b = await withDerivedSecrets(base);
-    expect(a.DELIVERY_HOOK_SECRET).toMatch(/^[0-9a-f]{64}$/);
-    expect(a.DELIVERY_HOOK_SECRET).toBe(b.DELIVERY_HOOK_SECRET);
-    expect(a.DELIVERY_HOOK_SECRET).not.toBe(a.PROXY_CSRF_SECRET);
-    const c = await withDerivedSecrets({ SUPABASE_SERVICE_ROLE_KEY: "svc", DELIVERY_HOOK_SECRET: "x", PROXY_CSRF_SECRET: "y" } as never);
-    expect([c.DELIVERY_HOOK_SECRET, c.PROXY_CSRF_SECRET]).toEqual(["x", "y"]);
+    expect(a.PROXY_CSRF_SECRET).toMatch(/^[0-9a-f]{64}$/);
+    expect(a.PROXY_CSRF_SECRET).toBe(await deriveSecret("svc", CSRF_LABEL));
+    expect(CSRF_LABEL).toBe("laced-members-club/proxy-csrf/v1");
+    const c = await withDerivedSecrets({ SUPABASE_SERVICE_ROLE_KEY: "svc", PROXY_CSRF_SECRET: "y" } as never);
+    expect(c.PROXY_CSRF_SECRET).toBe("y");
   });
 });
 

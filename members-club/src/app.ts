@@ -3,9 +3,8 @@ import type { Db } from "./db";
 import type { Env } from "./env";
 import type { ShopifyApi } from "./shopify/admin";
 import { verifyAppProxy, verifySessionToken, verifyWebhook } from "./shopify/verify";
-import { verifyDelivery } from "./deliverySignature";
 import { hmacSha256, safeEqual, toHex } from "./crypto";
-import { cancelRedemption, createRedemption, processDeliveryEvent, processShopifyWebhook, type Deps } from "./services";
+import { cancelRedemption, createRedemption, processShopifyWebhook, type Deps } from "./services";
 import { dashboardLiquid, type PublicProgram } from "./ui/dashboard";
 import { adminHtml } from "./ui/admin";
 import { makeMemberToken, verifyMemberToken, waNumber, walletMessage } from "./memberLink";
@@ -71,31 +70,6 @@ export function buildApp(deps: AppDeps) {
       deps.log?.("webhook_failed", { topic, eventId, error: String((e as Error).message) });
       return json(c, { error: "processing_failed" }, 500); // Shopify retries
     }
-  });
-
-  // ------------------------------------------------------------------ Delivery Manager (server-to-server)
-  app.post("/hooks/delivery", async (c) => {
-    const body = await c.req.text();
-    const ok = await verifyDelivery(c.env.DELIVERY_HOOK_SECRET, body, c.req.header("x-laced-signature") ?? null,
-      Math.floor(now() / 1000));
-    if (!ok) return json(c, { error: "invalid_signature" }, 401);
-    let events: { event_id: string; seq: number; snapshot: Record<string, unknown> }[];
-    try {
-      const parsed = JSON.parse(body);
-      events = Array.isArray(parsed.events) ? parsed.events : [parsed];
-    } catch { return json(c, { error: "bad_json" }, 400); }
-    const results = [];
-    for (const ev of events.slice(0, 100)) {
-      try {
-        const r = await processDeliveryEvent(svc, { event_id: ev.event_id, seq: Number(ev.seq), snapshot: ev.snapshot });
-        await deps.db.rpc("mark_delivery_event", { p_event_id: ev.event_id, p_error: null }).catch(() => undefined);
-        results.push({ event_id: ev.event_id, status: r.status });
-      } catch (e) {
-        results.push({ event_id: ev.event_id, status: "failed", error: String((e as Error).message) });
-      }
-    }
-    const failed = results.some((r) => r.status === "failed");
-    return json(c, { results }, failed ? 500 : 200);
   });
 
   // ------------------------------------------------------------------ Customer API (customer account extension)
@@ -247,16 +221,6 @@ export function buildApp(deps: AppDeps) {
       }));
     } catch (e) { return fail(c, e); }
   });
-  admin.post("/orders/:id/link", async (c) => {
-    if (!need(c, "manager")) return forbidden(c);
-    const b = await body<{ dm_order_id: string }>(c);
-    try {
-      return json(c, await deps.db.rpc("loyalty_admin_link_dm", {
-        p_order: c.req.param("id"), p_dm_order: b.dm_order_id, p_actor_email: c.get("admin").email,
-      }));
-    } catch (e) { return fail(c, e); }
-  });
-  admin.get("/unmatched", async (c) => json(c, await deps.db.rpc("loyalty_admin_unmatched")));
   admin.get("/program", async (c) => json(c, await deps.db.rpc("loyalty_admin_program")));
   admin.put("/program", async (c) => {
     if (!need(c, "owner")) return forbidden(c);

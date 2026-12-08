@@ -1,8 +1,6 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { after } from "next/server";
-import { bridgeEnabled, pushDeliveryEvents } from "@/lib/deliveryEvents";
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/admin";
 import { createServiceClient } from "@/lib/supabase";
@@ -59,7 +57,6 @@ function readOrder(fd: FormData): { order: OrderInput; phoneOk: boolean } {
       notes: opt(fd, "notes")?.slice(0, 500) ?? null,
       delivery_instructions: opt(fd, "delivery_instructions")?.slice(0, 500) ?? null,
       delivery_date: opt(fd, "delivery_date"),
-      ...(bridgeEnabled() ? { store_order_ref: opt(fd, "store_order_ref")?.replace(/\s+/g, "").slice(0, 40) ?? null } : {}),
     },
   };
 }
@@ -93,7 +90,6 @@ export async function updateOrder(id: string, fd: FormData): Promise<FormResult>
   if (badImage) return { error: "image" };
 
   const db = createServiceClient();
-  after(() => pushDeliveryEvents(id));
   const { error } = await db.from("orders").update(order).eq("id", id);
   if (error) return { error: "save" };
   await db.from("order_items").delete().eq("order_id", id);
@@ -124,7 +120,6 @@ export async function assignOrder(id: string, back: string | null, fd: FormData)
 
 export async function changeStatus(id: string, back: string | null, fd: FormData) {
   await requireAdmin();
-  after(() => pushDeliveryEvents(id));
   const status = str(fd, "status");
   const { error } = await createServiceClient().rpc("change_order_status", {
     p_order_id: id,
@@ -139,16 +134,4 @@ export async function changeStatus(id: string, back: string | null, fd: FormData
   const dest = back && back.startsWith("/admin") ? back : `/admin/orders/${id}`;
   const sep = dest.includes("?") ? "&" : "?";
   redirect(`${dest}${sep}${error ? "err=status" : "ok=status"}`);
-}
-
-/** Admin confirms the courier's cash for a delivered order was received (or undoes it). */
-export async function confirmPayment(id: string, confirmed: boolean) {
-  await requireAdmin();
-  if (!bridgeEnabled()) redirect(`/admin/orders/${id}`);
-  after(() => pushDeliveryEvents(id));
-  const { error } = await createServiceClient().rpc("confirm_order_payment", {
-    p_order_id: id, p_confirmed: confirmed, p_actor_name: "admin",
-  });
-  revalidatePath("/admin", "layout");
-  redirect(`/admin/orders/${id}?${error ? "err=payment" : "ok=payment"}`);
 }

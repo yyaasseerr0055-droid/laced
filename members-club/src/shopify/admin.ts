@@ -183,6 +183,8 @@ export class ShopifyAdmin implements ShopifyApi {
       lineItems: { nodes: { isGiftCard: boolean; currentQuantity: number; originalUnitPriceSet: M }[] };
       customer: null | { legacyResourceId: string; firstName: string | null; lastName: string | null;
         defaultEmailAddress: { emailAddress: string } | null; defaultPhoneNumber: { phoneNumber: string } | null };
+      displayFulfillmentStatus: string | null;
+      fulfillments: { status: string | null; displayStatus: string | null }[];
     } }>(
       `query Order($id: ID!) { order(id: $id) {
         legacyResourceId name createdAt updatedAt cancelledAt displayFinancialStatus paymentGatewayNames taxesIncluded currencyCode
@@ -193,6 +195,8 @@ export class ShopifyAdmin implements ShopifyApi {
         shippingLines(first: 10) { nodes { taxLines { priceSet { shopMoney { amount } } } } }
         lineItems(first: 250) { nodes { isGiftCard currentQuantity originalUnitPriceSet { shopMoney { amount } } } }
         customer { legacyResourceId firstName lastName defaultEmailAddress { emailAddress } defaultPhoneNumber { phoneNumber } }
+        displayFulfillmentStatus
+        fulfillments(first: 50) { status displayStatus }
       } }`,
       { id: `gid://shopify/Order/${orderId}` },
     );
@@ -212,6 +216,8 @@ export class ShopifyAdmin implements ShopifyApi {
         id: o.customer.legacyResourceId, first_name: o.customer.firstName, last_name: o.customer.lastName,
         email: o.customer.defaultEmailAddress?.emailAddress ?? null, phone: o.customer.defaultPhoneNumber?.phoneNumber ?? null,
       } : null,
+      fulfillment_status: o.displayFulfillmentStatus?.toLowerCase() ?? null,
+      fulfillments: o.fulfillments.map((f) => ({ status: f.status?.toLowerCase() ?? null, shipment_status: f.displayStatus?.toLowerCase() ?? null })),
     };
   }
 }

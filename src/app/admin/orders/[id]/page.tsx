@@ -7,8 +7,7 @@ import { dateLabel, dateTimeLabel, money, safeUrl, telHref, waHref } from "@/lib
 import StatusPill from "@/components/StatusPill";
 import StatusForm from "@/components/StatusForm";
 import { IconBack, IconChat, IconEdit, IconMap, IconPhone, IconChevron } from "@/components/Icons";
-import { assignOrder, changeStatus, confirmPayment } from "../actions";
-import { bridgeEnabled } from "@/lib/deliveryEvents";
+import { assignOrder, changeStatus } from "../actions";
 
 export const metadata = { title: "Order" };
 
@@ -157,24 +156,6 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/ad
             )}
           </div>
         </div>
-        {bridgeEnabled() && (
-          <div className="flex flex-wrap items-center gap-3 border-t border-line px-5 py-3 ps-6 sm:px-6">
-            <div className="flex-1">
-              <p className="text-sm font-semibold">{t("paymentSection")}{o.store_order_ref ? <span className="num ms-2 text-muted" dir="ltr">{o.store_order_ref}</span> : null}</p>
-              <p className={`text-sm ${o.payment_confirmed_at ? "text-ok" : "text-muted"}`}>
-                {o.payment_confirmed_at ? `${t("paymentConfirmed")} · ${dateTimeLabel(o.payment_confirmed_at, lang)}`
-                  : o.status === "delivered" ? t("paymentNotConfirmed") : t("paymentOnlyDelivered")}
-              </p>
-            </div>
-            {o.status === "delivered" && (
-              <form action={confirmPayment.bind(null, id, !o.payment_confirmed_at)}>
-                <button className={`btn btn-sm ${o.payment_confirmed_at ? "btn-outline" : "btn-ok"}`}>
-                  {o.payment_confirmed_at ? t("unconfirmPayment") : t("confirmPayment")}
-                </button>
-              </form>
-            )}
-          </div>
-        )}
         <div className="flex gap-3 border-t border-line p-4 ps-6 sm:px-6">
           <Link href={`/admin/orders/${id}/edit`} className="btn btn-soft btn-sm"><IconEdit />{t("edit")}</Link>
         </div>

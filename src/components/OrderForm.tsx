@@ -21,7 +21,6 @@ export default function OrderForm({
   initial?: {
     customer_name: string; customer_phone: string; additional_phone: string | null; address: string; area_id: string | null;
     customer_location_link: string | null; notes: string | null; delivery_instructions: string | null; delivery_date: string | null; items: FormItem[];
-    store_order_ref?: string | null;
   };
   showCourier: boolean;
   cancelHref: string;
@@ -112,11 +111,6 @@ export default function OrderForm({
           <span className="label">{labels.notes}</span>
           <input name="notes" defaultValue={initial?.notes ?? ""} className="input" dir="auto" />
         </label>
-        {labels.storeOrderRef ? (<label className="block">
-          <span className="label">{labels.storeOrderRef}</span>
-          <input name="store_order_ref" defaultValue={initial?.store_order_ref ?? ""} className="input" dir="ltr" placeholder="#1042" autoComplete="off" />
-          {labels.storeOrderRefHint ? <span className="mt-1 block text-xs text-muted">{labels.storeOrderRefHint}</span> : null}
-        </label>) : null}
       </section>
 
       <section className="card card-pad space-y-4 !p-5">

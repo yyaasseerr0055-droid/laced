@@ -1,5 +1,5 @@
-// LACED MEMBERS CLUB — admin control panel. Signs in with the same Supabase accounts as the
-// Delivery Manager; every API call is re-authorised server-side by role (owner / manager / viewer).
+// LACED MEMBERS CLUB — admin control panel. Signs in with Supabase Auth accounts; every API call is
+// re-authorised server-side by role (owner / manager / viewer).
 
 export function adminHtml(cfg: { supabaseUrl: string; publishableKey: string }): string {
   const conf = JSON.stringify(cfg).replace(/</g, "\\u003c");
@@ -46,12 +46,12 @@ async function api(path,opt){opt=opt||{};var s=(await sb.auth.getSession()).data
 var main=document.getElementById('main');function clear(){main.textContent=''}
 function msg(text,ok){return h('div',{cls:'msg '+(ok?'s':'e'),text:text})}
 function can(role){var R={viewer:1,manager:2,owner:3};return R[me.role]>=R[role]}
-var TABS=[['overview','Overview'],['notify','Notify on WhatsApp'],['members','Members'],['orders','Order lookup'],['deliveries','Unmatched deliveries'],['settings','Programme settings']];
+var TABS=[['overview','Overview'],['notify','Notify on WhatsApp'],['members','Members'],['orders','Order lookup'],['settings','Programme settings']];
 function nav(active){var n=document.getElementById('nav');n.textContent='';TABS.forEach(function(t){n.appendChild(h('button',{cls:t[0]===active?'on':'',text:t[1],on:{click:function(){go(t[0])}}}))})}
 function go(tab,arg){location.hash=tab+(arg?'/'+arg:'');}
 window.addEventListener('hashchange',route);
 function route(){var p=location.hash.slice(1).split('/');var tab=p[0]||'overview';nav(tab);clear();
-  var f={notify:notify,overview:overview,members:members,member:member,orders:orders,deliveries:deliveries,settings:settings}[tab]||overview;f(p[1]).catch(function(e){main.appendChild(msg(e.message))})}
+  var f={notify:notify,overview:overview,members:members,member:member,orders:orders,settings:settings}[tab]||overview;f(p[1]).catch(function(e){main.appendChild(msg(e.message))})}
 
 async function overview(){var d=await api('/overview');main.appendChild(h('h1',{text:'Overview'}));
   var t=function(k,v,c){return h('div',{cls:'tile'},h('p',{cls:'k',text:k}),h('p',{cls:'v '+(c||''),text:String(v)}))};
@@ -59,7 +59,7 @@ async function overview(){var d=await api('/overview');main.appendChild(h('h1',{
   main.appendChild(h('h2',{text:'LACED Cash'}));
   main.appendChild(h('div',{cls:'grid'},t('Cashback issued',egp(d.issued_minor)),t('Reversed',egp(d.reversed_minor)),t('Redeemed',egp(d.redeemed_minor)),t('Outstanding liability',egp(d.outstanding_minor)),t('Reserved in codes',egp(d.reserved_minor)),t('Pending cashback',egp(d.pending_minor))));
   main.appendChild(h('h2',{text:'Needs attention'}));
-  main.appendChild(h('div',{cls:'grid'},t('Tier reviews',d.tier_reviews,d.tier_reviews?'warn':''),t('Unmatched deliveries',d.unmatched_deliveries,d.unmatched_deliveries?'warn':''),t('Failed events',d.failed_events,d.failed_events?'warn':'')));
+  main.appendChild(h('div',{cls:'grid'},t('Tier reviews',d.tier_reviews,d.tier_reviews?'warn':''),t('Failed events',d.failed_events,d.failed_events?'warn':'')));
   main.appendChild(h('h2',{text:'Monthly loyalty cost'}));
   main.appendChild(h('div',{cls:'scroll'},h('table',{},h('tr',{},['Month','Earned','Reversed','Redeemed','Adjustments','Net cost'].map(function(x){return h('th',{text:x})})),
     (d.monthly||[]).map(function(m){var net=(m.earned_minor||0)-(m.reversed_minor||0)+(m.adjustments_minor||0);return h('tr',{},h('td',{text:m.month}),h('td',{cls:'num',text:egp(m.earned_minor)}),h('td',{cls:'num',text:egp(m.reversed_minor)}),h('td',{cls:'num',text:egp(m.redeemed_minor)}),h('td',{cls:'num',text:egp(m.adjustments_minor)}),h('td',{cls:'num',text:egp(net)}))}))));
@@ -114,24 +114,15 @@ async function orders(q){main.appendChild(h('h1',{text:'Order lookup'}));var inp
         line('Merchandise (before discounts)',egp(o.gross_merchandise_minor)),line('Discounts',egp(o.discounts_minor)),line('Shipping (excluded)',egp(o.shipping_minor)),line('VAT removed',egp(o.tax_excluded_minor)),
         line('Eligible at order',egp(o.original_eligible_minor)),line('Eligible now (after refunds)',egp(o.eligible_amount_minor)),line('Rate (locked at order)',pct(o.cashback_rate_bps)+' · '+(o.tier_at_order||'')),
         line('Cashback calculation',egp(o.eligible_amount_minor)+' × '+pct(o.cashback_rate_bps)+' = '+egp(r.cashback_full_minor)),line('Cashback credited',egp(o.cashback_credited_minor)),
-        line('Delivery',o.delivery_status+(o.delivery_source?' (via '+o.delivery_source+')':'')+(o.dm_order_number?' · delivery #'+o.dm_order_number:'')),
+        line('Delivery',o.delivery_status+(o.delivery_source?' (via '+o.delivery_source+')':'')),
         line('Payment',o.payment_confirmed?'confirmed via '+o.payment_source+' · '+dt(o.payment_confirmed_at):'not confirmed'),line('Shopify status',(o.shopify_financial_status||'')+(o.shopify_cancelled_at?' · CANCELLED':'')),
         line('Why not credited',o.ineligible_reason||'—'),line('Credit after',o.credit_after?dt(o.credit_after):'—'),o.cap_violation?line('Warning','LACED Cash used above the cap'):null),
       h('h2',{text:'Transactions'}),r.ledger.length?h('table',{},r.ledger.map(function(l){return h('tr',{},h('td',{text:dt(l.created_at)}),h('td',{text:l.description}),h('td',{cls:'num',text:egp(l.amount_minor)}))})):h('p',{cls:'muted',text:'None yet.'}),
       can('manager')?confirmForm(o,box):null,box))})}
 function confirmForm(o,box){var del=h('select',{},[['','Delivery: no change'],['delivered','Mark delivered'],['failed','Mark failed'],['returned','Mark returned'],['pending','Back to pending']].map(function(x){return h('option',{value:x[0],text:x[1]})}));
   var pay=h('select',{},[['','Payment: no change'],['true','Payment received'],['false','Payment NOT received']].map(function(x){return h('option',{value:x[0],text:x[1]})}));var why=h('input',{placeholder:'Reason (required)'});
-  if(o.dm_order_id)del.disabled=true;
-  return h('div',{},h('h2',{text:'Manual confirmation'}),h('p',{cls:'muted',text:o.dm_order_id?'Delivery is tracked by the Delivery Manager — change it there. You can still confirm payment here.':'Use only for orders delivered outside the Delivery Manager.'}),
+  return h('div',{},h('h2',{text:'Manual confirmation'}),h('p',{cls:'muted',text:'Delivery and payment come from Shopify automatically (COD: fulfilled + marked paid; or the shipment marked delivered). Use this only to correct an order by hand.'}),
     h('form',{cls:'row',on:{submit:async function(e){e.preventDefault();box.textContent='';try{await api('/orders/'+o.id+'/confirm',{method:'POST',body:{delivery:del.value||null,payment:pay.value===''?null:pay.value==='true',reason:why.value}});route()}catch(err){box.appendChild(msg(err.message))}}}},del,pay,why,h('button',{cls:'b',text:'Save'})))}
-
-async function deliveries(){main.appendChild(h('h1',{text:'Unmatched deliveries'}));main.appendChild(h('p',{cls:'muted',text:'Delivery Manager orders whose Shopify order number doesn\\'t match a Shopify order yet. Fix the number in the Delivery Manager, or link it here.'}));
-  var rows=await api('/unmatched');if(!rows.length){main.appendChild(h('p',{text:'Everything is matched.'}));return}
-  main.appendChild(h('div',{cls:'scroll'},h('table',{},h('tr',{},['Delivery #','Shopify order typed','Status','Cash received','Updated',''].map(function(x){return h('th',{text:x})})),
-    rows.map(function(d){var inp=h('input',{placeholder:'Shopify order #'});var box=h('div');
-      return h('tr',{},h('td',{text:String(d.dm_order_number||'')}),h('td',{text:d.name_key||'— none —'}),h('td',{text:d.status}),h('td',{text:d.payment_confirmed?'yes':'no'}),h('td',{text:dt(d.updated_at)}),
-        h('td',{},can('manager')?h('form',{cls:'row',on:{submit:async function(e){e.preventDefault();box.textContent='';try{var found=await api('/orders?q='+encodeURIComponent(inp.value));if(!found.length)throw new Error('Shopify order not found');
-          await api('/orders/'+found[0].order.id+'/link',{method:'POST',body:{dm_order_id:d.dm_order_id}});route()}catch(err){box.appendChild(msg(err.message))}}}},inp,h('button',{cls:'b',text:'Link'})):null,box))}))))}
 
 async function settings(){var d=await api('/program');var s=d.settings,ro=!can('owner');main.appendChild(h('h1',{text:'Programme settings'}));
   if(ro)main.appendChild(h('p',{cls:'muted',text:'Only the owner can change these.'}));

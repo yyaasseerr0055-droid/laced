@@ -1,8 +1,20 @@
 # LACED MEMBERS CLUB — MVP
 
 Cashback wallet ("LACED Cash", real EGP store credit), lifetime tiers, redemption codes, free shipping
-for Platinum/Black, customer dashboard, and admin panel — integrated with Shopify and the existing
-Delivery Manager (Delivery OS) through the shared Supabase database.
+for Platinum/Black, customer dashboard, and admin panel — integrated with Shopify only.
+
+> **Separate from the Delivery Manager (Dec 2026).** The Members Club does not read, write or call the
+> Delivery Manager in any way. Migration `010_detach_delivery_manager.sql` removed the old bridge
+> (trigger + outbox + extra columns on `orders`), the DM app code changes were reverted, and
+> `/hooks/delivery` no longer exists. The two apps only share the Supabase project (separate `loyalty_*` tables).
+>
+> **Delivery now comes from Shopify** (`011_shopify_delivery.sql`, `mapOrder.deliveryStatus`):
+> - Cash on delivery: order **fulfilled** in Shopify **and marked paid** (when the cash is collected) → delivered + paid → cashback.
+> - Any order: a fulfilment whose shipment status is **delivered** → delivered.
+> - Prepaid orders that are only fulfilled (shipped) wait for "delivered".
+> - Admin panel → Order lookup → Manual confirmation can still set delivery/payment by hand; Shopify never overrides it.
+>
+> Sections below that mention the Delivery Manager, `LOYALTY_*`, `DELIVERY_HOOK_SECRET` or the outbox are historical.
 
 > Nothing here is deployed. No migration has been run against production. This is on the
 > `feature/members-club` branch, not `main`.
@@ -163,13 +175,8 @@ Note the Worker URL (e.g. `laced-members-club.<account>.workers.dev`). Check `ht
 4. **Free shipping**: create the automatic discount that runs the function (Shopify admin → Discounts → Create → "LACED members free shipping", or GraphQL `discountAutomaticAppCreate` with `discountClasses: [SHIPPING]`, combinable with order discounts).
    Test with a Platinum test customer, **then** tick "Free shipping is live at checkout" in the admin panel.
 
-### Step 5 — Delivery Manager (only after Step 1)
-Cloudflare → the existing `laced` Worker → Settings → Variables:
-- `LOYALTY_BRIDGE` = `on`
-- `LOYALTY_HOOK_URL` = `https://<worker-host>/hooks/delivery`
-- `LOYALTY_HOOK_SECRET` (secret) = same value as `DELIVERY_HOOK_SECRET`
-
-Then merge the branch to `main` (auto-deploys). Without `LOYALTY_BRIDGE=on` the DM behaves exactly as today.
+### Step 5 — (removed) Delivery Manager
+Nothing to do. The Members Club is independent of the Delivery Manager; do not set any `LOYALTY_*` variables on the `laced` Worker.
 
 ### Step 6 — Admin access
 Open `https://<worker-host>/admin`, sign in with the same email/password as the Delivery Manager admin (`OWNER_EMAIL` is always owner).

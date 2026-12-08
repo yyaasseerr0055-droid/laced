@@ -52,26 +52,6 @@ export async function processShopifyWebhook(
   }
 }
 
-export type DeliveryEvent = { event_id: string; seq: number; snapshot: Record<string, unknown> };
-
-export async function processDeliveryEvent(deps: Deps, ev: DeliveryEvent) {
-  if (!/^[0-9a-f-]{36}$/i.test(ev.event_id) || !Number.isSafeInteger(ev.seq) || ev.seq <= 0) {
-    throw new Error("invalid delivery event");
-  }
-  const begin = await deps.db.rpc<{ id: number; duplicate: boolean }>("loyalty_begin_event", {
-    p_source: "delivery_manager", p_external_id: ev.event_id, p_type: "delivery_state", p_payload: ev,
-  });
-  if (begin.duplicate) return { status: "duplicate" as const };
-  try {
-    const result = await deps.db.rpc("loyalty_apply_dm_state", { p_seq: ev.seq, p: ev.snapshot });
-    await deps.db.rpc("loyalty_finish_event", { p_id: begin.id, p_status: "processed", p_error: null });
-    return { status: "processed" as const, result };
-  } catch (e) {
-    await deps.db.rpc("loyalty_finish_event", { p_id: begin.id, p_status: "failed", p_error: String((e as Error).message) });
-    throw e;
-  }
-}
-
 export type RedemptionError =
   | "no_account" | "account_suspended" | "program_disabled" | "whole_pounds_only" | "below_minimum"
   | "open_redemption_exists" | "insufficient_balance" | "shopify_unavailable";
@@ -125,22 +105,6 @@ export async function cancelRedemption(deps: Deps, customerId: number, code: str
   return { ok: r.ok };
 }
 
-/** Pull delivery events straight from the outbox (safety net for missed pushes). */
-export async function sweepDeliveryOutbox(deps: Deps, limit = 100) {
-  const events = await deps.db.rpc<DeliveryEvent[]>("claim_delivery_events", { p_limit: limit });
-  let ok = 0, failed = 0;
-  for (const ev of events) {
-    try {
-      await processDeliveryEvent(deps, { event_id: ev.event_id, seq: Number(ev.seq), snapshot: ev.snapshot });
-      await deps.db.rpc("mark_delivery_event", { p_event_id: ev.event_id, p_error: null });
-      ok++;
-    } catch (e) {
-      await deps.db.rpc("mark_delivery_event", { p_event_id: ev.event_id, p_error: String((e as Error).message) });
-      failed++;
-    }
-  }
-  return { ok, failed };
-}
 
 /** Scheduled job (every few minutes). Each step is independent and safe to repeat. */
 export async function runScheduled(deps: Deps) {
@@ -153,7 +117,6 @@ export async function runScheduled(deps: Deps) {
     if (!deps.shopify || !deps.publicUrl) return { skipped: true };
     return deps.shopify.ensureWebhooks(`${deps.publicUrl.replace(/\/$/, "")}/webhooks/shopify`, WEBHOOK_TOPICS);
   });
-  await step("delivery_outbox", () => sweepDeliveryOutbox(deps));
   await step("credit_due", () => deps.db.rpc("loyalty_credit_due"));
   await step("expire_redemptions", async () => {
     const list = await deps.db.rpc<{ id: string; code: string; shopify_discount_id: string | null }[]>("loyalty_expire_redemptions");

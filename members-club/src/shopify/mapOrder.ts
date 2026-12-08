@@ -25,6 +25,8 @@ export type ShopifyOrderPayload = {
   email?: string | null;
   phone?: string | null;
   customer?: { id: number | string; email?: string | null; phone?: string | null; first_name?: string | null; last_name?: string | null } | null;
+  fulfillment_status?: string | null;
+  fulfillments?: { status?: string | null; shipment_status?: string | null }[];
 };
 
 export type EngineSettings = { exclude_included_tax?: boolean; cod_gateway_pattern?: string };
@@ -45,7 +47,26 @@ export type OrderSnapshot = {
   tax_excluded_minor: number;
   eligible_minor: number;
   discount_codes: { code: string; amount_minor: number }[];
+  /** From Shopify only: "delivered" or "pending". Omitted when the payload carries no fulfilment data. */
+  delivery_status?: "delivered" | "pending";
 };
+
+const PAID = new Set(["paid", "partially_refunded", "refunded", "partially_paid"]);
+
+/**
+ * Delivery comes from Shopify alone:
+ *  - a fulfilment whose shipment status is "delivered" (carrier tracking or "Mark as delivered"), or
+ *  - a cash-on-delivery order that is fully fulfilled AND marked paid — for COD the money is only
+ *    collected at the door, so "paid" on a shipped COD order means it was delivered.
+ * A prepaid order that is only fulfilled (shipped) is not treated as delivered.
+ */
+export function deliveryStatus(o: ShopifyOrderPayload, method: OrderSnapshot["payment_method"]): OrderSnapshot["delivery_status"] {
+  if (o.fulfillments === undefined && o.fulfillment_status === undefined) return undefined;
+  const live = (o.fulfillments ?? []).filter((f) => !["cancelled", "error", "failure"].includes(String(f.status ?? "")));
+  if (live.some((f) => String(f.shipment_status ?? "").toLowerCase() === "delivered")) return "delivered";
+  if (method === "cod" && o.fulfillment_status === "fulfilled" && PAID.has(String(o.financial_status ?? ""))) return "delivered";
+  return "pending";
+}
 
 export function paymentMethod(gateways: string[] | undefined, pattern = "(cash|cod)"): OrderSnapshot["payment_method"] {
   const names = (gateways ?? []).filter(Boolean);
@@ -104,6 +125,8 @@ export function mapShopifyOrder(o: ShopifyOrderPayload, s: EngineSettings = {}):
       .filter((d) => d && d.code)
       .map((d) => ({ code: d.code.toUpperCase(), amount_minor: toMinor(d.amount ?? "0") })),
   };
+  const delivery = deliveryStatus(o, snapshot.payment_method);
+  if (delivery) snapshot.delivery_status = delivery;
   if (o.total_line_items_price !== undefined) snapshot.gross_minor = toMinor(o.total_line_items_price);
   const disc = o.current_total_discounts ?? o.total_discounts;
   if (disc !== undefined) snapshot.discounts_minor = toMinor(disc);

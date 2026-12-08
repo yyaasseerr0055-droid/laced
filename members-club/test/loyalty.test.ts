@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-  ADMINS, FakeShopify, PgDb, dmCash, dmOrder, dmStatus, freshDatabase, makeApp, sendWebhook, sessionToken, shopifyOrder,
+  ADMINS, FakeShopify, PgDb, dmOrder, dmStatus, freshDatabase, makeApp, sendWebhook, sessionToken, shopifyOrder,
 } from "./helpers";
-import { runScheduled, sweepDeliveryOutbox, createRedemption } from "../src/services";
+import { runScheduled, createRedemption } from "../src/services";
 
 type Wallet = {
   member: boolean; available_minor: number; pending_minor: number; reserved_minor: number; lifetime_spend_minor: number;
@@ -27,15 +27,13 @@ afterEach(async () => { await ctx.close(); });
 const wallet = (customerId = 1001) => db.rpc<Wallet>("loyalty_wallet", { p_customer_id: customerId });
 const deps = () => ({ db, shopify });
 
-/** Full happy path: Shopify order webhook → Delivery Manager delivered → cash confirmed. */
+/** Full happy path, Shopify only: COD order placed → fulfilled → marked paid when the cash is collected. */
 async function deliveredPaidOrder(o: Parameters<typeof shopifyOrder>[0]) {
   const order = shopifyOrder(o);
   expect((await sendWebhook(api.request, "orders/create", order)).status).toBe(200);
-  const dm = await dmOrder(db, String(order.name));
-  await dmStatus(db, dm.id, "delivered");
-  await dmCash(db, dm.id);
-  await sweepDeliveryOutbox(deps());
-  return { order, dm };
+  const paid = shopifyOrder({ ...o, id: Number(order.id), financial: "paid", fulfilment: "fulfilled" });
+  expect((await sendWebhook(api.request, "orders/paid", paid)).status).toBe(200);
+  return { order: paid };
 }
 async function setTier(code: string, customerId = 1001) {
   await db.rpc("loyalty_ensure_account", { p_customer_id: customerId });
@@ -92,18 +90,15 @@ describe("No cashback unless delivered AND paid", () => {
     expect(w.transactions[0]).toMatchObject({ entry_type: "cashback_reversed", amount_minor: -10000 });
   });
 
-  it("8. failed delivery earns zero", async () => {
-    const order = shopifyOrder({ items: 3000 });
+  it("8. a COD order that is shipped but not yet paid (still with the courier) earns zero", async () => {
+    const order = shopifyOrder({ items: 3000, fulfilment: "fulfilled" });
     await sendWebhook(api.request, "orders/create", order);
-    const dm = await dmOrder(db, String(order.name));
-    await dmStatus(db, dm.id, "failed", { reasonKind: "failed" });
-    await sweepDeliveryOutbox(deps());
     expect((await wallet()).available_minor).toBe(0);
-    expect((await orderRow(Number(order.id))).cashback_status).toBe("ineligible");
+    expect((await orderRow(Number(order.id))).ineligible_reason).toBe("awaiting_delivery");
   });
 
   it("9. paid but not yet delivered earns zero (shows as pending)", async () => {
-    const order = shopifyOrder({ items: 3000, gateway: "Paymob", financial: "paid" });
+    const order = shopifyOrder({ items: 3000, gateway: "Paymob", financial: "paid", fulfilment: "fulfilled" });
     await sendWebhook(api.request, "orders/create", order);
     const w = await wallet();
     expect(w.available_minor).toBe(0);
@@ -111,32 +106,38 @@ describe("No cashback unless delivered AND paid", () => {
   });
 
   it("10. delivered but unpaid COD earns zero", async () => {
-    const order = shopifyOrder({ items: 3000 });
+    const order = shopifyOrder({ items: 3000, fulfilment: "delivered" });
     await sendWebhook(api.request, "orders/create", order);
-    const dm = await dmOrder(db, String(order.name));
-    await dmStatus(db, dm.id, "delivered");
-    await sweepDeliveryOutbox(deps());
     expect((await wallet()).available_minor).toBe(0);
     expect((await orderRow(Number(order.id))).ineligible_reason).toBe("awaiting_payment");
   });
 
-  it("11. delivered and paid earns cashback; prepaid orders accept Shopify's paid status", async () => {
+  it("11. delivered and paid earns cashback; prepaid orders need the shipment marked delivered", async () => {
     await deliveredPaidOrder({ items: 3000 });
     expect((await wallet()).available_minor).toBe(15000);
 
-    const prepaid = shopifyOrder({ items: 2000, gateway: "Paymob", financial: "paid", customerId: 1002 });
+    const prepaid = shopifyOrder({ items: 2000, gateway: "Paymob", financial: "paid", fulfilment: "fulfilled", customerId: 1002 });
     await sendWebhook(api.request, "orders/create", prepaid);
-    const dm = await dmOrder(db, String(prepaid.name));
-    await dmStatus(db, dm.id, "delivered");
-    await sweepDeliveryOutbox(deps());
+    expect((await wallet(1002)).available_minor).toBe(0);
+    await sendWebhook(api.request, "orders/updated", shopifyOrder({ items: 2000, id: Number(prepaid.id), gateway: "Paymob", financial: "paid", fulfilment: "delivered", customerId: 1002 }));
     expect((await wallet(1002)).available_minor).toBe(10000);
+    expect((await orderRow(Number(prepaid.id))).delivery_source).toBe("shopify");
   });
 
-  it("courier undoing 'delivered' removes the cashback again", async () => {
-    const { dm } = await deliveredPaidOrder({ items: 3000 });
+  it("a cancelled fulfilment removes the cashback again", async () => {
+    const { order } = await deliveredPaidOrder({ items: 3000 });
     expect((await wallet()).available_minor).toBe(15000);
-    await dmStatus(db, dm.id, "out_for_delivery", { courierId: dm.courierId });
-    await sweepDeliveryOutbox(deps());
+    await sendWebhook(api.request, "orders/updated", shopifyOrder({ items: 3000, id: Number(order.id), financial: "paid", fulfilment: "cancelled" }));
+    expect((await wallet()).available_minor).toBe(0);
+  });
+
+  it("an admin's manual delivery decision is not overridden by Shopify", async () => {
+    const order = shopifyOrder({ items: 3000, financial: "paid" });
+    await sendWebhook(api.request, "orders/create", order);
+    const row = await orderRow(Number(order.id));
+    await db.rpc("loyalty_admin_confirm_order", { p_order: row.id, p_delivery: "failed", p_payment: null, p_reason: "customer refused", p_actor_email: "o", p_actor_id: null });
+    await sendWebhook(api.request, "orders/updated", shopifyOrder({ items: 3000, id: Number(order.id), financial: "paid", fulfilment: "fulfilled" }));
+    expect((await orderRow(Number(order.id))).delivery_status).toBe("failed");
     expect((await wallet()).available_minor).toBe(0);
   });
 });
@@ -149,42 +150,16 @@ describe("Idempotency and replay protection", () => {
     expect(await r1.json()).toMatchObject({ status: "processed" });
     expect(await r2.json()).toMatchObject({ status: "duplicate" });
     await sendWebhook(api.request, "orders/updated", order); // different event id, same state
-    await sweepDeliveryOutbox(deps());
     const rows = await db.q(`select count(*)::int n from public.loyalty_ledger where entry_type = 'cashback_earned'`);
     expect(rows[0].n).toBe(1);
     expect((await wallet()).available_minor).toBe(20000);
   });
 
-  it("replayed delivery-manager events are ignored and stale ones can't overwrite newer state", async () => {
-    const { dm } = await deliveredPaidOrder({ items: 2000 });
-    const events = await db.q(`select id, event_id, snapshot from public.delivery_events_outbox where order_id = $1 order by id`, [dm.id]);
-    const first = events[0];
-    // Re-send the very first (old) event with a fresh id → stale seq, state stays delivered+paid.
-    await db.rpc("loyalty_apply_dm_state", { p_seq: Number(first.id), p: first.snapshot });
-    expect((await wallet()).available_minor).toBe(10000);
-  });
-
-  it("rejects webhooks with a bad signature and delivery events with a bad signature", async () => {
+  it("rejects webhooks with a bad signature; the old delivery hook no longer exists", async () => {
     const r = await sendWebhook(api.request, "orders/create", shopifyOrder({ items: 100 }), undefined, "wrong-secret");
     expect(r.status).toBe(401);
-    const d = await api.request("/hooks/delivery", { method: "POST", body: "{}", headers: { "X-Laced-Signature": "t=1,v1=abc" } });
-    expect(d.status).toBe(401);
-  });
-
-  it("signed delivery pushes are accepted and processed exactly once", async () => {
-    const { signDelivery } = await import("../src/deliverySignature");
-    const order = shopifyOrder({ items: 2000 });
-    await sendWebhook(api.request, "orders/create", order);
-    const dm = await dmOrder(db, String(order.name));
-    await dmStatus(db, dm.id, "delivered");
-    await dmCash(db, dm.id);
-    const evs = await db.rpc<{ seq: number; event_id: string; snapshot: unknown }[]>("pending_delivery_events_for_order", { p_order_id: dm.id });
-    const body = JSON.stringify({ events: evs });
-    const send = async () => api.request("/hooks/delivery", { method: "POST", body, headers: { "X-Laced-Signature": await signDelivery("delivery-secret", body) } });
-    expect((await send()).status).toBe(200);
-    expect((await send()).status).toBe(200);
-    expect((await wallet()).available_minor).toBe(10000);
-    expect((await db.rpc<unknown[]>("claim_delivery_events", { p_limit: 10 })).length).toBe(0);
+    const d = await api.request("/hooks/delivery", { method: "POST", body: "{}" });
+    expect(d.status).toBe(404);
   });
 });
 
@@ -466,21 +441,16 @@ describe("Integrity", () => {
     expect((await orderRow(Number(order.id))).ineligible_reason).toBe("guest_checkout");
   });
 
-  it("a delivery that arrives before the Shopify order is matched later", async () => {
-    const order = shopifyOrder({ items: 3000 });
-    const dm = await dmOrder(db, String(order.name));
-    await dmStatus(db, dm.id, "delivered");
-    await dmCash(db, dm.id);
-    await sweepDeliveryOutbox(deps());
-    expect((await db.rpc<unknown[]>("loyalty_admin_unmatched")).length).toBe(1);
-    await sendWebhook(api.request, "orders/create", order);
-    expect((await wallet()).available_minor).toBe(15000);
-  });
-
-  it("the existing Delivery Manager rules still apply (cash can't be confirmed before delivery)", async () => {
-    const dm = await dmOrder(db, "#1");
-    await expect(dmCash(db, dm.id)).rejects.toThrow(/only delivered/);
-    await dmStatus(db, dm.id, "out_for_delivery", { courierId: dm.courierId });
+  it("Members Club never touches Delivery Manager tables", async () => {
+    const dm = await dmOrder(db);
+    await deliveredPaidOrder({ items: 3000 });
+    const trig = await db.q(`select tgname from pg_trigger t join pg_class c on c.oid = t.tgrelid
+      where c.relname = 'orders' and not t.tgisinternal and t.tgname ilike '%deliver%'`);
+    expect(trig.length).toBe(0);
+    const cols = await db.q(`select column_name from information_schema.columns where table_schema = 'public' and table_name = 'orders'
+      and column_name in ('store_order_ref', 'payment_confirmed_at', 'payment_confirmed_by')`);
+    expect(cols.length).toBe(0);
+    await dmStatus(db, dm.id, "out_for_delivery", dm.courierId);
     const [o] = await db.q(`select status from public.orders where id = $1`, [dm.id]);
     expect(o.status).toBe("out_for_delivery");
   });
@@ -489,22 +459,22 @@ describe("Integrity", () => {
 describe("Migrations", () => {
   it("roll back cleanly and re-apply, leaving Delivery Manager data intact", async () => {
     const { readMigration } = await import("./helpers");
-    const dm = await dmOrder(db, "#77");
+    const dm = await dmOrder(db);
     await deliveredPaidOrder({ items: 1000 });
     // Migrations run as the database owner (as in the Supabase SQL editor), the app as service_role.
     const owner = await db.pool.connect();
     await owner.query("reset role");
     const asOwner = (sql: string) => owner.query(sql);
-    await asOwner(readMigration("rollback/008_delivery_events_outbox.down.sql"));
     await asOwner(readMigration("rollback/007_members_club_core.down.sql"));
     const left = await db.q(`select count(*)::int n from pg_proc where proname like 'loyalty\\_%'`);
     expect(left[0].n).toBe(0);
     expect((await db.q(`select to_regclass('public.loyalty_ledger') t`))[0].t).toBeNull();
     expect((await db.q(`select count(*)::int n from public.orders where id = $1`, [dm.id]))[0].n).toBe(1);
     // Courier flow still works after rollback.
-    await dmStatus(db, dm.id, "out_for_delivery", { courierId: dm.courierId });
+    await dmStatus(db, dm.id, "out_for_delivery", dm.courierId);
     await asOwner(readMigration("migrations/007_members_club_core.sql"));
-    await asOwner(readMigration("migrations/008_delivery_events_outbox.sql"));
+    await asOwner(readMigration("migrations/009_members_club_ux.sql"));
+    await asOwner(readMigration("migrations/011_shopify_delivery.sql"));
     await asOwner("set role service_role");
     owner.release();
     expect((await db.q(`select count(*)::int n from public.loyalty_tiers`))[0].n).toBe(4);

@@ -73,12 +73,11 @@ export class FakeShopify implements ShopifyApi {
 export const SECRET = "shpss_test_secret";
 export const SHOP = "laced-test.myshopify.com";
 export const CLIENT_ID = "client-123";
-export const DELIVERY_SECRET = "delivery-secret";
 
 export const ENV: Env = {
   SUPABASE_URL: "http://localhost", SUPABASE_PUBLISHABLE_KEY: "pk", SHOPIFY_SHOP: SHOP, SHOPIFY_CLIENT_ID: CLIENT_ID,
   OWNER_EMAIL: "owner@laced.test", SHOPIFY_SHOP_ALIASES: "laced-alias.myshopify.com", SUPABASE_SERVICE_ROLE_KEY: "x", SHOPIFY_CLIENT_SECRET: SECRET,
-  DELIVERY_HOOK_SECRET: DELIVERY_SECRET, PROXY_CSRF_SECRET: "csrf-secret",
+  PROXY_CSRF_SECRET: "csrf-secret",
 };
 
 export const ADMINS: Record<string, { id: string; email: string }> = {
@@ -99,6 +98,8 @@ export function shopifyOrder(o: {
   id?: number; customerId?: number | null; items: number; discount?: number; shipping?: number; gateway?: string;
   financial?: string; cancelled?: boolean; name?: string; codes?: { code: string; amount: number }[];
   taxesIncluded?: boolean; tax?: number;
+  /** "fulfilled" = shipped; "delivered" = a fulfilment with shipment status delivered; "cancelled" = fulfilment cancelled */
+  fulfilment?: "fulfilled" | "delivered" | "cancelled";
 }): ShopifyOrderPayload {
   const id = o.id ?? orderSeq++;
   const egp = (n: number) => n.toFixed(2);
@@ -114,6 +115,11 @@ export function shopifyOrder(o: {
     total_shipping_price_set: { shop_money: { amount: egp(o.shipping ?? 0) } },
     shipping_lines: [], line_items: [{ gift_card: false, price: egp(o.items), quantity: 1, current_quantity: 1 }],
     discount_codes: (o.codes ?? []).map((c) => ({ code: c.code, amount: egp(c.amount), type: "fixed_amount" })),
+    fulfillment_status: o.fulfilment && o.fulfilment !== "cancelled" ? "fulfilled" : null,
+    fulfillments: o.fulfilment === undefined ? [] : [{
+      status: o.fulfilment === "cancelled" ? "cancelled" : "success",
+      shipment_status: o.fulfilment === "delivered" ? "delivered" : null,
+    }],
     customer: o.customerId === null ? null : { id: o.customerId ?? 1001, email: "member@example.com", phone: "+201000000001", first_name: "Nour", last_name: "Adel" },
   };
 }
@@ -141,23 +147,18 @@ export async function sessionToken(customerId: number, opts: { secret?: string; 
   return `${h}.${p}.${sig}`;
 }
 
-/** Delivery Manager side: create a real DM order + courier, using the DM's own SQL functions. */
-export async function dmOrder(db: PgDb, ref: string | null, cod = 5000) {
+/** Delivery Manager side (only to prove its data and rules are untouched): a real DM order + courier. */
+export async function dmOrder(db: PgDb) {
   const [courier] = await db.q(`insert into public.couriers (name) values ('Courier') returning id`);
   const [order] = await db.q(
-    `insert into public.orders (customer_name, customer_phone, address, cod_amount, store_order_ref)
-     values ('Nour', '01000000001', 'Zamalek', $1, $2) returning id, order_number`, [cod, ref]);
+    `insert into public.orders (customer_name, customer_phone, address, cod_amount)
+     values ('Nour', '01000000001', 'Zamalek', 5000) returning id, order_number`);
   await db.q(`select public.assign_order($1, $2, 'admin')`, [order.id, courier.id]);
-  return { id: order.id as string, number: Number(order.order_number), courierId: courier.id as string };
+  return { id: order.id as string, courierId: courier.id as string };
 }
-export async function dmStatus(db: PgDb, id: string, status: string, extra: { reasonKind?: string; courierId?: string } = {}) {
-  let reason: string | null = null;
-  if (extra.reasonKind) [{ id: reason }] = await db.q(`select id from public.reasons where kind = $1 limit 1`, [extra.reasonKind]);
-  await db.q(`select public.change_order_status($1, $2, $3, $4, 'tester', $5)`,
-    [id, status, extra.courierId ? "courier" : "admin", extra.courierId ?? null, reason]);
-}
-export async function dmCash(db: PgDb, id: string, confirmed = true) {
-  await db.q(`select public.confirm_order_payment($1, $2, 'admin')`, [id, confirmed]);
+export async function dmStatus(db: PgDb, id: string, status: string, courierId?: string) {
+  await db.q(`select public.change_order_status($1, $2, $3, $4, 'tester', null)`,
+    [id, status, courierId ? "courier" : "admin", courierId ?? null]);
 }
 
 export function readMigration(name: string) {
