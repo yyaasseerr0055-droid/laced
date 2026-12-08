@@ -33,7 +33,10 @@ export class ShopifyAdmin implements ShopifyApi {
     if (!/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/.test(cfg.shop)) throw new Error("SHOPIFY_SHOP must be your-store.myshopify.com");
   }
 
-  private get fetch() { return this.cfg.fetchImpl ?? fetch; }
+  // Call fetch unbound: Cloudflare Workers throws "Illegal invocation" if global fetch gets another `this`.
+  private fetch(input: string, init?: RequestInit) {
+    return this.cfg.fetchImpl ? this.cfg.fetchImpl(input, init) : globalThis.fetch(input, init);
+  }
 
   private async token(): Promise<string> {
     if (this.cfg.staticToken) return this.cfg.staticToken;

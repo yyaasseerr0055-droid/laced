@@ -99,3 +99,20 @@ describe("derived secrets", () => {
     expect([c.DELIVERY_HOOK_SECRET, c.PROXY_CSRF_SECRET]).toEqual(["x", "y"]);
   });
 });
+
+describe("Shopify client", () => {
+  it("calls fetch without rebinding `this` (Workers rejects that) and parses GraphQL", async () => {
+    const { ShopifyAdmin } = await import("../src/shopify/admin");
+    const seen: unknown[] = [];
+    const fetchImpl = function (this: unknown, url: string, init?: RequestInit) {
+      seen.push(this);
+      if (url.endsWith("/oauth/access_token")) return Promise.resolve(new Response(JSON.stringify({ access_token: "t", expires_in: 86399 })));
+      expect(JSON.parse(String(init?.body)).query).toContain("webhookSubscriptions");
+      return Promise.resolve(new Response(JSON.stringify({ data: { webhookSubscriptions: { nodes: [{ topic: "ORDERS_CREATE", uri: "https://x/webhooks/shopify" }] } } })));
+    } as unknown as typeof fetch;
+    const api = new ShopifyAdmin({ shop: "dxgck7-gj.myshopify.com", clientId: "c", clientSecret: "s", fetchImpl });
+    const r = await api.ensureWebhooks("https://x/webhooks/shopify", ["ORDERS_CREATE"]);
+    expect(r).toEqual({ created: [], existing: ["ORDERS_CREATE"] });
+    expect(seen.every((t) => t === undefined)).toBe(true);
+  });
+});
