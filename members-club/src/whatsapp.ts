@@ -20,19 +20,19 @@ export const TEMPLATES: Record<"order_placed" | "cashback_credited" | "welcome_b
   order_placed: {
     name: "laced_order_cashback",
     category: "UTILITY",
-    body: "Hi {{1}} 👋\nWe've received your LACED order {{2}}.\nOnce it's delivered and paid, you'll get EGP {{3}} in LACED Cash to use as a discount on your next order.\nYour wallet: {{4}}",
+    body: "Hi {{1}} 👋\nWe've received your LACED order {{2}}.\nOnce it's delivered and paid, you'll get EGP {{3}} in LACED Cash to use as a discount on your next order.\nYour wallet: {{4}}\n\nThank you for shopping with LACED.",
     example: ["Nour", "#1077", "199.95", "https://laced-cai.myshopify.com/apps/members?t=1"],
   },
   cashback_credited: {
     name: "laced_cashback_credited",
     category: "UTILITY",
-    body: "{{1}}, your order {{2}} has been delivered ✦\nEGP {{3}} in LACED Cash was added to your wallet. Your balance is now EGP {{4}}.\nUse it as a discount on your next order: {{5}}",
+    body: "Hi {{1}}, your order {{2}} has been delivered ✦\nEGP {{3}} in LACED Cash was added to your wallet. Your balance is now EGP {{4}}.\nUse it as a discount on your next order: {{5}}\n\nThank you for shopping with LACED.",
     example: ["Nour", "#1077", "199.95", "450", "https://laced-cai.myshopify.com/apps/members?t=1"],
   },
   welcome_back: {
     name: "laced_welcome_back",
     category: "MARKETING",
-    body: "{{1}}, you have EGP {{2}} in LACED Cash — a gift for your past LACED orders ✦\nUse it as a discount on your next order. Valid until {{3}}.\nSee your balance: {{4}}",
+    body: "Hi {{1}}, you have EGP {{2}} in LACED Cash — a gift for your past LACED orders ✦\nUse it as a discount on your next order. Valid until {{3}}.\nSee your balance: {{4}}\n\nSee you soon at LACED.",
     example: ["Nour", "300", "6 February 2027", "https://laced-cai.myshopify.com/apps/members?t=1"],
   },
 };
@@ -104,7 +104,7 @@ export async function buildMessage(n: Due, o: { secret: string; storeUrl: string
   const to = waNumber(n.phone);
   if (!to) return { skip: "no valid phone number" } as const;
   if (n.account_status !== "active") return { skip: "account not active" } as const;
-  const name = (n.first_name ?? "").trim() || "Hi there";
+  const name = (n.first_name ?? "").trim() || "there";
   const link = async (days: number) =>
     `${o.storeUrl.replace(/\/$/, "")}/apps/members?t=${await makeMemberToken(o.secret, Number(n.customer_id), days)}`;
   const t = TEMPLATES[n.kind];

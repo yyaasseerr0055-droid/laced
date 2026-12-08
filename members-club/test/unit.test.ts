@@ -133,3 +133,14 @@ describe("member links", () => {
     expect(waNumber("abc")).toBeNull();
   });
 });
+
+describe("WhatsApp templates", () => {
+  it("never start or end with a variable (Meta rejects that)", async () => {
+    const { TEMPLATES } = await import("../src/whatsapp");
+    for (const t of Object.values(TEMPLATES)) {
+      expect(t.body.trim()).not.toMatch(/^\{\{\d+\}\}/);
+      expect(t.body.trim()).not.toMatch(/\{\{\d+\}\}$/);
+      expect((t.body.match(/\{\{\d+\}\}/g) ?? []).length).toBe(t.example.length);
+    }
+  });
+});
