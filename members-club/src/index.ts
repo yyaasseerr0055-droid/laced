@@ -25,7 +25,7 @@ function deps(env: Env) {
   }
   const log = (msg: string, extra?: unknown) => console.log(JSON.stringify({ msg, extra }));
   const authAdmin = async (jwt: string) => (db instanceof SupabaseDb ? db.userFromToken(jwt) : null);
-  return { db, shopify, log, authAdmin, missing };
+  return { db, shopify, log, authAdmin, missing, publicUrl: env.PUBLIC_WORKER_URL };
 }
 
 export default {

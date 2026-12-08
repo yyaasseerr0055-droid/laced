@@ -7,6 +7,7 @@ export interface Env {
   SHOPIFY_CLIENT_ID: string;           // app client id (not secret)
   OWNER_EMAIL: string;                 // always has the "owner" role in the admin panel
   PUBLIC_STORE_URL?: string;           // https://laced... (links in the dashboard)
+  PUBLIC_WORKER_URL?: string;          // this Worker's own https address (for webhook registration)
 
   // Secrets (wrangler secret put …) — never in code or in the browser
   SUPABASE_SERVICE_ROLE_KEY: string;

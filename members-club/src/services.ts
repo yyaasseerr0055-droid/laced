@@ -1,9 +1,9 @@
 import type { Db } from "./db";
 import { randomCode } from "./crypto";
 import { mapShopifyOrder, type EngineSettings, type ShopifyOrderPayload } from "./shopify/mapOrder";
-import type { ShopifyApi } from "./shopify/admin";
+import { WEBHOOK_TOPICS, type ShopifyApi } from "./shopify/admin";
 
-export type Deps = { db: Db; shopify: ShopifyApi | null; log?: (msg: string, extra?: unknown) => void };
+export type Deps = { db: Db; shopify: ShopifyApi | null; log?: (msg: string, extra?: unknown) => void; publicUrl?: string };
 
 const ORDER_TOPICS = new Set(["orders/create", "orders/updated", "orders/paid", "orders/cancelled", "orders/edited"]);
 
@@ -149,6 +149,10 @@ export async function runScheduled(deps: Deps) {
     try { out[name] = await fn(); } catch (e) { out[name] = { error: String((e as Error).message) }; deps.log?.(`cron_${name}_failed`, e); }
   };
 
+  await step("webhooks", async () => {
+    if (!deps.shopify || !deps.publicUrl) return { skipped: true };
+    return deps.shopify.ensureWebhooks(`${deps.publicUrl.replace(/\/$/, "")}/webhooks/shopify`, WEBHOOK_TOPICS);
+  });
   await step("delivery_outbox", () => sweepDeliveryOutbox(deps));
   await step("credit_due", () => deps.db.rpc("loyalty_credit_due"));
   await step("expire_redemptions", async () => {

@@ -57,6 +57,12 @@ export class FakeShopify implements ShopifyApi {
   async deleteDiscount(id: string) { this.deleted.push(id); }
   async findDiscountIdByCode() { return null; }
   async setCustomerTier(customerId: number, value: { tier: string; free_shipping: boolean }) { this.tiers.push({ customerId, value }); }
+  hooks: string[] = [];
+  async ensureWebhooks(uri: string, topics: string[]) {
+    const created = topics.filter((t) => !this.hooks.includes(`${t}@${uri}`));
+    this.hooks.push(...created.map((t) => `${t}@${uri}`));
+    return { created, existing: [] };
+  }
   async fetchOrder(id: number) {
     const o = this.orders.get(id);
     if (!o) throw new Error("not found");

@@ -11,7 +11,13 @@ export interface ShopifyApi {
   findDiscountIdByCode(code: string): Promise<string | null>;
   setCustomerTier(customerId: number, value: { tier: string; free_shipping: boolean }): Promise<void>;
   fetchOrder(orderId: number): Promise<ShopifyOrderPayload>;
+  ensureWebhooks(uri: string, topics: string[]): Promise<{ created: string[]; existing: string[] }>;
 }
+
+export const WEBHOOK_TOPICS = [
+  "ORDERS_CREATE", "ORDERS_UPDATED", "ORDERS_PAID", "ORDERS_CANCELLED",
+  "REFUNDS_CREATE", "CUSTOMERS_CREATE", "CUSTOMERS_UPDATE",
+];
 
 type Config = { shop: string; clientId?: string; clientSecret?: string; staticToken?: string; fetchImpl?: typeof fetch };
 
@@ -135,6 +141,30 @@ export class ShopifyAdmin implements ShopifyApi {
       { m: [{ ownerId: `gid://shopify/Customer/${customerId}`, namespace: "$app", key: "membership", type: "json", value: JSON.stringify(value) }] },
     );
     if (data.metafieldsSet.userErrors.length) throw new Error(data.metafieldsSet.userErrors.map((e) => e.message).join("; "));
+  }
+
+  /** Creates any missing webhook subscriptions pointing at this Worker (safe to repeat). */
+  async ensureWebhooks(uri: string, topics: string[]) {
+    const data = await this.graphql<{ webhookSubscriptions: { nodes: { topic: string; uri: string }[] } }>(
+      `query Hooks { webhookSubscriptions(first: 100) { nodes { topic uri } } }`,
+    );
+    const existing = new Set(data.webhookSubscriptions.nodes.filter((n) => n.uri === uri).map((n) => n.topic));
+    const created: string[] = [];
+    for (const topic of topics) {
+      if (existing.has(topic)) continue;
+      const r = await this.graphql<{ webhookSubscriptionCreate: { userErrors: { message: string }[] } }>(
+        `mutation Hook($topic: WebhookSubscriptionTopic!, $sub: WebhookSubscriptionInput!) {
+          webhookSubscriptionCreate(topic: $topic, webhookSubscription: $sub) { webhookSubscription { id } userErrors { message } }
+        }`,
+        { topic, sub: { uri, format: "JSON" } },
+      );
+      const errs = r.webhookSubscriptionCreate.userErrors;
+      if (errs.length && !errs.some((e) => /already been taken|already exists/i.test(e.message))) {
+        throw new Error(`Webhook ${topic}: ${errs.map((e) => e.message).join("; ")}`);
+      }
+      created.push(topic);
+    }
+    return { created, existing: [...existing] };
   }
 
   /** Fresh order state (used after refunds). Mapped to the same shape as the webhook payload. */

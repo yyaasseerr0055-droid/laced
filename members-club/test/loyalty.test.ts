@@ -510,3 +510,14 @@ describe("Migrations", () => {
     expect((await db.q(`select count(*)::int n from public.loyalty_tiers`))[0].n).toBe(4);
   });
 });
+
+describe("Webhook registration", () => {
+  it("the scheduled job registers missing Shopify webhooks once", async () => {
+    const d = { db, shopify, publicUrl: "https://mc.example.workers.dev" };
+    const first = await runScheduled(d);
+    expect((first.webhooks as { created: string[] }).created.length).toBe(7);
+    const second = await runScheduled(d);
+    expect((second.webhooks as { created: string[] }).created.length).toBe(0);
+    expect(shopify.hooks[0]).toBe("ORDERS_CREATE@https://mc.example.workers.dev/webhooks/shopify");
+  });
+});
