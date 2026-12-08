@@ -9,8 +9,8 @@
   "vars": {
     "SUPABASE_URL": "https://hjxeticcovajjcunfhpm.supabase.co",
     "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_ngCEGG6UEK5QQ5t_uCYQJQ_68gWijhR",
-    "SHOPIFY_SHOP": "laced-cai.myshopify.com",
-    "SHOPIFY_SHOP_ALIASES": "dxgck7-gj.myshopify.com",
+    "SHOPIFY_SHOP": "dxgck7-gj.myshopify.com",
+    "SHOPIFY_SHOP_ALIASES": "laced-cai.myshopify.com",
     "SHOPIFY_CLIENT_ID": "d349695befbcd1bc18f47cabb34bd43c",
     "OWNER_EMAIL": "yyaasseerr0055@gmail.com",
     "PUBLIC_WORKER_URL": "https://laced-members-club.yyaasseerr0055.workers.dev"
