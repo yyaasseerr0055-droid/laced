@@ -67,8 +67,8 @@ export class YCloudSender implements WhatsAppSender {
     if (!res.ok || body.status === "failed") {
       const err = new Error(body.errorMessage || body.error?.message || body.message || `YCloud ${res.status}`) as Error & { retry?: boolean };
       err.retry = res.status === 429 || res.status >= 500;
-      // Template still waiting for Meta's approval: keep the message and try again later.
-      if (/status:\s*PENDING|template is unavailable|template not found/i.test(err.message)) (err as Error & { wait?: boolean }).wait = true;
+      // Template still waiting for Meta's approval, or the YCloud wallet is empty: keep the message and retry later.
+      if (/status:\s*PENDING|template is unavailable|template not found|balance is insufficient|insufficient balance/i.test(err.message)) (err as Error & { wait?: boolean }).wait = true;
       throw err;
     }
     return { id: String(body.id ?? "") };
