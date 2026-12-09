@@ -522,6 +522,12 @@ describe("No-sign-in experience", () => {
     expect((await proxyGet("/proxy/api/wallet", { t: forged })).status).toBe(401);
     const expired = await makeMemberToken("csrf-secret", 1001, -1);
     expect((await proxyGet("/proxy/api/wallet", { t: expired })).status).toBe(401);
+    // The page itself opens however Shopify forwards the path
+    for (const path of ["/proxy", "/proxy/", "/proxy/members"]) {
+      const page = await proxyGet(path, { t });
+      expect(page.status, path).toBe(200);
+      expect(await page.text()).toContain("data-f=\"available\"");
+    }
   });
 
   it("admin gets a WhatsApp message with the personal link for recent cashback", async () => {

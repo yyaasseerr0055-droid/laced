@@ -138,14 +138,15 @@ export function buildApp(deps: AppDeps) {
     c.set("customerId", customerId);
     await next();
   });
-  proxy.get("/", async (c) => {
+  const memberPage = async (c: Context<HonoEnv>) => {
     const exp = Math.floor(now() / 1000) + 3600;
     const token = `${exp}.${await csrfFor(c.env.PROXY_CSRF_SECRET, c.get("customerId"), exp)}`;
     const program = await deps.db.rpc<PublicProgram>("loyalty_public_program").catch(() => null);
     return c.body(dashboardLiquid({ loggedIn: true, csrf: token, program }), 200, {
       "Content-Type": "application/liquid", "Cache-Control": "no-store",
     });
-  });
+  };
+  proxy.get("/", memberPage);
   proxy.get("/api/wallet", async (c) => json(c, await deps.db.rpc("loyalty_wallet", { p_customer_id: c.get("customerId") })));
   async function checkCsrf(c: Context<HonoEnv>, token: unknown) {
     const [exp, sig] = String(token ?? "").split(".");
@@ -163,6 +164,8 @@ export function buildApp(deps: AppDeps) {
     if (!(await checkCsrf(c, b.csrf))) return json(c, { error: "invalid_session" }, 403);
     return json(c, await cancelRedemption(svc, c.get("customerId"), String(b.code ?? "")));
   });
+  // Shopify may forward the page as /proxy, /proxy/ or /proxy/<anything>: always show the member page.
+  proxy.get("*", (c) => (c.req.path.includes("/api/") ? c.notFound() : memberPage(c)));
   app.route("/proxy", proxy);
 
   // ------------------------------------------------------------------ Admin panel
