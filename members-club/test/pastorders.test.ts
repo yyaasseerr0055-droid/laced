@@ -56,6 +56,18 @@ describe("Automatic WhatsApp messages", () => {
     expect(n).toMatchObject({ status: "failed", last_error: "template not approved" });
   });
 
+  it("waits (instead of failing) while Meta is still reviewing the template", async () => {
+    await sendWebhook(api.request, "orders/create", shopifyOrder({ items: 2000 }));
+    const realSend = wa.send.bind(wa);
+    wa.send = async () => { const e = new Error("The template is unavailable, status: PENDING") as Error & { retry?: boolean; wait?: boolean }; e.retry = false; e.wait = true; throw e; };
+    expect(await sendNotifications(deps())).toMatchObject({ failed: 1 });
+    const [n] = await db.q(`select status, attempts, not_before > now() + interval '25 minutes' as later from public.loyalty_notifications`);
+    expect(n).toMatchObject({ status: "pending", attempts: 0, later: true });
+    wa.send = realSend;
+    await db.q(`update public.loyalty_notifications set not_before = now()`);
+    expect(await sendNotifications(deps())).toMatchObject({ sent: 1 });
+  });
+
   it("nothing is sent until WhatsApp is connected, and stale messages are not sent late", async () => {
     await sendWebhook(api.request, "orders/create", shopifyOrder({ items: 2000 }));
     expect(await sendNotifications({ db, shopify, whatsapp: null })).toMatchObject({ skipped: "whatsapp not configured" });

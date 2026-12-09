@@ -67,6 +67,8 @@ export class YCloudSender implements WhatsAppSender {
     if (!res.ok || body.status === "failed") {
       const err = new Error(body.errorMessage || body.error?.message || body.message || `YCloud ${res.status}`) as Error & { retry?: boolean };
       err.retry = res.status === 429 || res.status >= 500;
+      // Template still waiting for Meta's approval: keep the message and try again later.
+      if (/status:\s*PENDING|template is unavailable|template not found/i.test(err.message)) (err as Error & { wait?: boolean }).wait = true;
       throw err;
     }
     return { id: String(body.id ?? "") };
@@ -138,9 +140,9 @@ export async function sendDueNotifications(db: Db, sender: WhatsAppSender | null
       await db.rpc("loyalty_notification_done", { p_id: n.id, p_status: "sent", p_provider_id: r.id, p_to: m.to, p_error: null });
       sent++;
     } catch (e) {
-      const err = e as Error & { retry?: boolean };
+      const err = e as Error & { retry?: boolean; wait?: boolean };
       await db.rpc("loyalty_notification_done", {
-        p_id: n.id, p_status: err.retry === false ? "failed" : "retry", p_provider_id: null, p_to: null, p_error: String(err.message).slice(0, 500),
+        p_id: n.id, p_status: err.wait ? "wait" : err.retry === false ? "failed" : "retry", p_provider_id: null, p_to: null, p_error: String(err.message).slice(0, 500),
       });
       failed++;
     }
